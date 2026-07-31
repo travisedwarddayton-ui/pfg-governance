@@ -17,6 +17,8 @@ services:
       LLM_MODEL_POLICY: qwen3-30b
       LLM_MODEL_CLASSIFY: qwen3-30b
       RAW_TEXT_GATE: personal
+      OAUTH_REQUIRED: "1"
+      OAUTH_PASSPHRASE: "${OAUTH_PASSPHRASE:-planet-fitness-2026}"
     restart: unless-stopped
 volumes:
   pfg-data:

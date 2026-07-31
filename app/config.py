@@ -96,3 +96,9 @@ EMBED_BASE_URL = os.getenv("EMBED_BASE_URL", "")          # blank = reuse LLM_BA
 EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-qwen")
 EMBED_BATCH = int(os.getenv("EMBED_BATCH", "16"))
 EMBED_MAX_CHARS = int(os.getenv("EMBED_MAX_CHARS", "4000"))
+
+
+# ---------------------------------------------------------------------- oauth
+# Set to 0 only for local development. With it on, /mcp requires a bearer token
+# issued by this server, which is also what makes the public hostname safe.
+OAUTH_REQUIRED = os.getenv("OAUTH_REQUIRED", "1") == "1"

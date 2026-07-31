@@ -40,11 +40,48 @@ which does not match. Compose networks get `br-*` names and do.
 | Endpoint | |
 |---|---|
 | **https://pfg.realtimedata.ai** | public UI |
-| **https://pfg.realtimedata.ai/mcp/** | public MCP, use in claude.ai (trailing slash) |
+| **https://pfg.realtimedata.ai/mcp/** | public MCP, OAuth protected (trailing slash) |
 | `http://localhost:8123` | UI, local |
 | `http://localhost:8123/mcp/` | MCP, local |
 | `http://localhost:8123/health` | health, model status, audit chain |
 | `http://localhost:9101` | MinIO console |
+
+## Connecting Claude
+
+**claude.ai** Settings, Connectors, Add custom connector, URL
+`https://pfg.realtimedata.ai/mcp/`. Leave the OAuth Client ID blank: the server
+implements **Dynamic Client Registration**, so claude.ai registers itself. You
+will be sent to an approval page and asked for the access passphrase.
+
+**Claude Code** `claude mcp add --scope user --transport http pfg
+https://pfg.realtimedata.ai/mcp/` then `/mcp` in a session to run the OAuth flow.
+
+The passphrase is `OAUTH_PASSPHRASE` in `docker-compose.yml`. If unset a random
+one is generated at boot and printed to the container log, so the endpoint is
+never unintentionally open.
+
+### Why there is an OAuth server at all
+
+claude.ai will not add a custom connector without one. It probes
+`/.well-known/oauth-protected-resource`, then attempts Dynamic Client
+Registration; a 404 there produces *"Couldn't register with pfg's sign-in
+service"*. CAO on this host has OAuth but no DCR, which is why its client ID had
+to be entered by hand. This one implements DCR so that step disappears.
+
+Verified end to end against the public URL: discovery 200, unauthenticated `/mcp`
+401 with a `WWW-Authenticate` challenge naming the resource metadata, DCR issues
+a client, PKCE S256 enforced, wrong passphrase 401, authorisation code redeemed
+once and replay refused, bogus token 401, valid token 200. Every one of those
+decisions is in the audit log.
+
+Design points worth keeping if this is productised:
+
+* tokens are **our own**, bound to our resource URI, and the audience is
+  re-checked on every request, so a token minted elsewhere on the host cannot be
+  replayed here
+* `redirect_uri` matching is **exact**; prefix matching is how open redirects happen
+* PKCE **S256 required**, so an intercepted redirect alone is useless
+* 401 means no valid token, 403 means valid token without rights
 
 ## Deployment and reboot persistence
 

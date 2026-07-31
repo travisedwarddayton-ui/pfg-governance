@@ -3,7 +3,9 @@ endpoint, all in one process so the whole thing is a single container."""
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
+import time
 import tempfile
 import threading
 import traceback
@@ -13,11 +15,11 @@ from typing import Any
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, embed, graph, integrations, llm, policy, storage, views
+from . import config, db, embed, graph, integrations, llm, oauth, policy, storage, views
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -41,6 +43,12 @@ async def lifespan(_app: FastAPI):
     views.refresh_access()
     embed.ensure_schema()
     integrations.ensure_schema()
+    oauth.ensure_schema()
+    if oauth.PASSPHRASE_GENERATED:
+        print('=' * 62, flush=True)
+        print(f'  OAUTH PASSPHRASE (generated): {oauth.PASSPHRASE}', flush=True)
+        print('  Set OAUTH_PASSPHRASE to pin it across restarts.', flush=True)
+        print('=' * 62, flush=True)
     db.audit("service.start", "system", None, {"version": "0.1.0"})
     async with MCP_APP.router.lifespan_context(MCP_APP):
         yield
@@ -246,9 +254,142 @@ def audit(limit: int = 100):
             "integrity": db.verify_audit_chain()}
 
 
+# ------------------------------------------------------------------------- oauth
+# claude.ai will not add a custom connector without an OAuth server. It attempts
+# Dynamic Client Registration first, so /oauth/register must exist or you get
+# "Couldn't register with pfg's sign-in service".
+@app.get("/.well-known/oauth-protected-resource")
+@app.get("/.well-known/oauth-protected-resource/mcp")
+def oauth_prm(request: Request):
+    return oauth.protected_resource_metadata(request)
+
+
+@app.get("/.well-known/oauth-authorization-server")
+@app.get("/.well-known/oauth-authorization-server/mcp")
+def oauth_asm(request: Request):
+    return oauth.authorization_server_metadata(request)
+
+
+@app.post("/oauth/register")
+async def oauth_register(request: Request):
+    body = await request.json()
+    uris = body.get("redirect_uris") or []
+    if not uris:
+        raise HTTPException(400, "redirect_uris required")
+    return oauth.register_client(body.get("client_name") or "unnamed client", uris)
+
+
+@app.get("/oauth/authorize", response_class=HTMLResponse)
+def oauth_authorize_form(request: Request):
+    q = dict(request.query_params)
+    client = oauth.get_client(q.get("client_id", ""))
+    if not client:
+        raise HTTPException(400, "unknown client_id")
+    if not oauth.redirect_allowed(client["redirect_uris"], q.get("redirect_uri", "")):
+        raise HTTPException(400, "redirect_uri not registered for this client")
+    if q.get("code_challenge_method") != "S256" or not q.get("code_challenge"):
+        raise HTTPException(400, "PKCE with S256 is required")
+    keep = {k: q.get(k, "") for k in
+            ("client_id", "redirect_uri", "code_challenge",
+             "code_challenge_method", "state", "scope", "resource")}
+    return oauth.approval_page(keep, client["client_name"])
+
+
+@app.post("/oauth/authorize")
+async def oauth_authorize_submit(request: Request):
+    form = dict(await request.form())
+    client = oauth.get_client(form.get("client_id", ""))
+    if not client:
+        raise HTTPException(400, "unknown client_id")
+    redirect_uri = form.get("redirect_uri", "")
+    if not oauth.redirect_allowed(client["redirect_uris"], redirect_uri):
+        raise HTTPException(400, "redirect_uri not registered for this client")
+    if not secrets.compare_digest(str(form.get("passphrase", "")), oauth.PASSPHRASE):
+        db.audit("oauth.authorize", "oauth", None,
+                 {"client_id": form.get("client_id")}, outcome="refused")
+        keep = {k: form.get(k, "") for k in
+                ("client_id", "redirect_uri", "code_challenge",
+                 "code_challenge_method", "state", "scope", "resource")}
+        return HTMLResponse(oauth.approval_page(keep, client["client_name"],
+                                                "Incorrect passphrase."), status_code=401)
+    code = oauth.issue_code(form["client_id"], redirect_uri,
+                            form.get("code_challenge", ""),
+                            form.get("resource") or oauth.resource_uri(request),
+                            form.get("scope") or oauth.SCOPE)
+    db.audit("oauth.authorize", "oauth", None, {"client_id": form.get("client_id")})
+    return RedirectResponse(
+        oauth.redirect_with_code(redirect_uri, code, form.get("state")), status_code=302)
+
+
+@app.post("/oauth/token")
+async def oauth_token(request: Request):
+    form = dict(await request.form())
+    grant = form.get("grant_type")
+    client_id = form.get("client_id", "")
+
+    if grant == "refresh_token":
+        rows = db.q("""SELECT * FROM oauth_tokens
+                       WHERE token = ? AND kind = 'refresh'""", [form.get("refresh_token", "")])
+        if not rows or rows[0]["revoked"] or rows[0]["expires_at"] < int(time.time()):
+            return JSONResponse({"error": "invalid_grant"}, status_code=400)
+        r = rows[0]
+        return oauth.issue_tokens(r["client_id"], r["resource"], r["scope"])
+
+    if grant != "authorization_code":
+        return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+
+    rec, err = oauth.redeem_code(form.get("code", ""), client_id,
+                                 form.get("redirect_uri", ""),
+                                 form.get("code_verifier", ""))
+    if not rec:
+        db.audit("oauth.token", "oauth", None, {"error": err}, outcome="refused")
+        return JSONResponse({"error": "invalid_grant", "error_description": err},
+                            status_code=400)
+    return oauth.issue_tokens(client_id, rec["resource"], rec["scope"])
+
+
+@app.post("/oauth/revoke")
+async def oauth_revoke(request: Request):
+    form = dict(await request.form())
+    oauth.revoke(form.get("token", ""))
+    return {"ok": True}
+
+
 # --------------------------------------------------------------------------- mcp
 # Streamable HTTP transport, so Claude connects to http://<host>:8080/mcp
-app.mount("/mcp", MCP_APP)
+class _McpAuth:
+    """Bearer gate in front of the MCP app.
+
+    401 with a WWW-Authenticate pointing at the resource metadata is what tells
+    a client to start the OAuth dance rather than give up.
+    """
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not config.OAUTH_REQUIRED:
+            return await self.inner(scope, receive, send)
+        headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
+        proto = headers.get("x-forwarded-proto", "https")
+        host = headers.get("x-forwarded-host") or headers.get("host", "")
+        resource = f"{proto}://{host}/mcp"
+        token = oauth.parse_bearer(headers.get("authorization"))
+        ok, status, desc = (False, 401, "missing bearer token") if not token \
+            else oauth.check_token(token, resource)
+        if ok:
+            return await self.inner(scope, receive, send)
+        challenge = (f'Bearer resource_metadata="{proto}://{host}'
+                     f'/.well-known/oauth-protected-resource", '
+                     f'error="invalid_token", error_description="{desc}"')
+        body = b'{"error":"invalid_token"}'
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", b"application/json"),
+                                (b"www-authenticate", challenge.encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.mount("/mcp", _McpAuth(MCP_APP))
 
 
 @app.exception_handler(Exception)
