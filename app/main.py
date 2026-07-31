@@ -140,12 +140,45 @@ def job(job_id: str):
 # --------------------------------------------------------------------- documents
 @app.get("/api/documents")
 def documents(limit: int = 200):
-    return {"documents": db.q(
+    """Every document with its effective reachability.
+
+    `excluded` is the administrator's manual decision. `queryable` is what
+    actually governs: a document is reachable only if it is ready, not excluded,
+    and not denied or held by policy. The two are reported separately because a
+    single flag would hide which control was the one that acted.
+    """
+    rows = db.q(
         """SELECT d.doc_id, d.filename, d.modality, d.brand, d.size_bytes, d.status,
                   d.uploaded_at, d.error,
-                  c.sensitivity, c.business_category, c.contains_personal_data, c.summary
-           FROM documents d LEFT JOIN doc_classification c USING (doc_id)
-           ORDER BY d.uploaded_at DESC LIMIT ?""", [limit])}
+                  c.sensitivity, c.business_category, c.contains_personal_data, c.summary,
+                  coalesce(x.excluded, FALSE) AS excluded,
+                  x.reason AS exclusion_reason, x.actor AS excluded_by,
+                  coalesce(a.action, 'allow') AS policy_action
+           FROM documents d
+           LEFT JOIN doc_classification c USING (doc_id)
+           LEFT JOIN doc_exclusions x USING (doc_id)
+           LEFT JOIN doc_access a USING (doc_id)
+           ORDER BY d.uploaded_at DESC LIMIT ?""", [limit])
+    for r in rows:
+        r["excluded"] = bool(r["excluded"])
+        r["queryable"] = (r["status"] == "ready" and not r["excluded"]
+                          and r["policy_action"] not in ("deny_ingest", "hold_quarantine"))
+    return {"documents": rows}
+
+
+@app.post("/api/document/{doc_id}/exclude")
+def document_exclude(doc_id: str, excluded: bool = Form(...),
+                     reason: str = Form("")):
+    """Manual intervention: withhold one document from Claude, or put it back.
+
+    This is the judgement call no rule can express. It is one way: excluding
+    overrides the policy engine, including only clears the exclusion. See the
+    note in views.py for why the asymmetry is deliberate.
+    """
+    try:
+        return views.set_excluded(doc_id, excluded, actor="admin", reason=reason)
+    except KeyError:
+        raise HTTPException(404, "not found")
 
 
 @app.get("/api/document/{doc_id}")
@@ -163,6 +196,7 @@ def document(doc_id: str):
                             FROM doc_entities WHERE doc_id=?
                             ORDER BY mentions DESC LIMIT 100""", [doc_id])
     r["policy"] = policy.evaluate(policy.facts_for_doc(doc_id))
+    r["exclusion"] = views.exclusion(doc_id)
     return r
 
 
@@ -176,6 +210,9 @@ def stats():
         "by_modality": db.q("""SELECT modality, count(*) AS n FROM documents
                                WHERE status='ready' GROUP BY modality"""),
         "audit": db.verify_audit_chain(),
+        "excluded": db.q(
+            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
+        "queryable": db.q("SELECT count(*) AS n FROM v_documents")[0]["n"],
         "totals": db.q("""SELECT count(*) AS documents,
                                  coalesce(sum(size_bytes),0) AS bytes FROM documents""")[0],
     }
@@ -404,9 +441,13 @@ class _McpAuth:
                 or scope.get("method") == "OPTIONS" or not config.OAUTH_REQUIRED:
             return await self.inner(scope, receive, send)
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
-        proto = headers.get("x-forwarded-proto", "https")
-        host = headers.get("x-forwarded-host") or headers.get("host", "")
-        resource = f"{proto}://{host}/mcp"
+        # Same origin computation as the discovery metadata. If these two ever
+        # disagree, every token this server issues is refused by this server.
+        base = oauth.origin(headers.get("x-forwarded-proto"),
+                            headers.get("x-forwarded-host") or headers.get("host", ""),
+                            scope.get("scheme", "http"))
+        proto, host = base.split("://", 1)[0], base.split("://", 1)[-1]
+        resource = base + oauth.RESOURCE_PATH
         token = oauth.parse_bearer(headers.get("authorization"))
         ok, status, desc = (False, 401, "missing bearer token") if not token \
             else oauth.check_token(token, resource)

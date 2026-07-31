@@ -81,12 +81,27 @@ def ensure_schema() -> None:
             db.execute(stmt)
 
 
+def origin(proto: str | None, host: str | None, scheme_fallback: str = "http") -> str:
+    """The public origin of this server, from proxy headers where present.
+
+    ONE definition, used by the metadata endpoints and by the bearer check on
+    /mcp. They MUST agree: the metadata tells a client which resource to request
+    a token for, and the check refuses a token minted for anything else. When the
+    two disagreed (one defaulting to https, the other to the request scheme) a
+    correctly obtained token was refused with "token audience does not match this
+    resource" on every plain HTTP request, so the documented localhost endpoint
+    could not be used at all. Through cloudflared it worked, because the tunnel
+    always sets x-forwarded-proto and the disagreement never surfaced.
+    """
+    return f"{proto or scheme_fallback}://{host or ''}".rstrip("/")
+
+
 def base_url(request) -> str:
     """Honour the proxy headers cloudflared sets, so the issuer is the public
     hostname and not the container's internal address."""
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
-    return f"{proto}://{host}".rstrip("/")
+    return origin(request.headers.get("x-forwarded-proto"),
+                  request.headers.get("x-forwarded-host") or request.headers.get("host"),
+                  request.url.scheme)
 
 
 def resource_uri(request) -> str:

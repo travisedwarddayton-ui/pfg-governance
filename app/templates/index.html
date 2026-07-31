@@ -75,6 +75,11 @@ button.btn:hover{background:var(--accent-hi)}
 button.btn.ghost{background:#fff;color:var(--accent);border:1px solid #CFC7F5}
 button.btn.ghost:hover{background:var(--accent-soft)}
 button.btn.sm{padding:6px 12px;font-size:12.5px;border-radius:8px}
+button.btn.xs{padding:3px 9px;font-size:11px;border-radius:6px;font-weight:700}
+
+/* Badge and its button are ONE cell. Spaced apart they read as two columns, and
+   the second one looks like it lost its header. */
+.access{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 button.btn.danger{background:var(--bad);color:#fff}
 button.btn.danger:hover{filter:brightness(.92)}
 
@@ -99,6 +104,8 @@ tbody tr:hover td{background:var(--panel-2)}
 .b-denied{background:var(--bad-bg);color:var(--bad)}
 .b-failed{background:#FBE7E7;color:#9B2020}
 .b-processing,.b-quarantined{background:var(--accent-soft);color:var(--accent)}
+.b-included{background:var(--ok-bg);color:var(--ok)}
+.b-excluded{background:var(--bad-bg);color:var(--bad)}
 .b-block{background:var(--bad-bg);color:var(--bad)}
 .b-warn{background:var(--warn-bg);color:var(--warn)}
 .b-mode-direct{background:var(--ok-bg);color:var(--ok)}
@@ -190,13 +197,15 @@ tbody tr:hover td{background:var(--panel-2)}
 <!-- --------------------------------------------------------------- DOCUMENTS -->
 <section id="documents">
   <h2>Governed corpus</h2>
-  <p class="lede">Only documents with status <b>ready</b> are reachable by Claude through MCP.</p>
+  <p class="lede">Only documents with status <b>ready</b> are reachable by Claude through MCP.
+     Use <b>Access</b> to withhold a single file by hand. Excluding overrides the policy
+     engine; including only clears the exclusion, it never overrides a policy decision.</p>
   <div class="card"><h3>Overview</h3><div id="stats" class="stat"></div></div>
   <div class="card">
     <h3>Documents</h3>
     <table><thead><tr>
-      <th>File</th><th>Type</th><th>Brand</th><th>Status</th><th>Sensitivity</th>
-      <th>Category</th><th>PII</th><th class="right">Size</th>
+      <th>File</th><th>Type</th><th>Brand</th><th>Status</th><th>Access</th>
+      <th>Sensitivity</th><th>Category</th><th>PII</th><th class="right">Size</th>
     </tr></thead><tbody id="docs"></tbody></table>
   </div>
   <div class="card" id="docdetail" style="display:none"><h3>Detail</h3><div id="docbody"></div></div>
@@ -346,31 +355,66 @@ async function loadStats(){
   const s = await api('/api/stats');
   const t = s.totals || {};
   const cell = (n,l) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
-  let h = cell(t.documents||0,'documents') + cell(bytes(t.bytes),'stored');
+  let h = cell(t.documents||0,'documents') + cell(bytes(t.bytes),'stored')
+        + cell(s.queryable||0,'queryable by claude');
+  if(s.excluded) h += cell(s.excluded,'excluded by hand');
   (s.by_status||[]).forEach(r => h += cell(r.n, r.status));
   (s.by_sensitivity||[]).forEach(r => h += cell(r.n, r.sensitivity||'unclassified'));
   $('#stats').innerHTML = h;
 }
+/* The Access cell states what actually governs, which is not always the manual
+   flag: a file can be unreachable because policy denied it, and calling that
+   "included" would be a lie of omission. */
+function accessCell(r){
+  if(r.excluded){
+    const why = r.exclusion_reason ? ` title="${esc(r.exclusion_reason)}"` : '';
+    return `<td${why}><span class="access"><span class="badge b-excluded">excluded</span>
+      <button class="btn xs ghost"
+        onclick="event.stopPropagation();setExcluded('${r.doc_id}',false)">Include</button></span></td>`;
+  }
+  const badge = r.queryable
+    ? '<span class="badge b-included">included</span>'
+    : `<span class="muted" title="not reachable anyway: ${esc(r.status)}">—</span>`;
+  return `<td><span class="access">${badge}
+    <button class="btn xs ghost"
+      onclick="event.stopPropagation();setExcluded('${r.doc_id}',true)">Exclude</button></span></td>`;
+}
+async function setExcluded(id, excluded){
+  const fd = new FormData(); fd.append('excluded', excluded);
+  if(excluded){
+    const reason = prompt('Why is this being withheld from Claude? (recorded in the audit log)');
+    if(reason === null) return;          // cancelled, change nothing
+    fd.append('reason', reason);
+  }
+  const r = await api('/api/document/'+id+'/exclude',{method:'POST',body:fd});
+  toast(excluded ? `${r.filename} withheld from Claude.`
+                 : `${r.filename} returned to the corpus${r.queryable?'':' (still blocked by status or policy)'}.`);
+  loadDocs(); loadStats();
+}
 async function loadDocs(){
   const d = await api('/api/documents');
   $('#docs').innerHTML = (d.documents||[]).map(r => `
-    <tr style="cursor:pointer" onclick="showDoc('${r.doc_id}')">
+    <tr style="cursor:pointer${r.excluded?';opacity:.55':''}" onclick="showDoc('${r.doc_id}')">
       <td><b>${esc(r.filename)}</b></td>
       <td>${esc(r.modality)}</td>
       <td>${esc(r.brand)}</td>
       <td><span class="badge b-${esc(r.status)}">${esc(r.status)}</span></td>
+      ${accessCell(r)}
       <td>${r.sensitivity?`<span class="badge b-${esc(r.sensitivity)}">${esc(r.sensitivity)}</span>`:'<span class="muted">—</span>'}</td>
       <td>${esc(r.business_category||'')}</td>
       <td>${r.contains_personal_data?'<span class="badge b-personal">yes</span>':'<span class="muted">no</span>'}</td>
       <td class="right">${bytes(r.size_bytes)}</td>
-    </tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing uploaded yet.</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="9" class="muted">Nothing uploaded yet.</td></tr>';
 }
 async function showDoc(id){
   const r = await api('/api/document/'+id);
-  const p = r.policy || {};
+  const p = r.policy || {}, x = r.exclusion;
   $('#docdetail').style.display='block';
   $('#docbody').innerHTML = `
     <p><b>${esc(r.filename)}</b> <span class="muted">${esc(r.doc_id)}</span></p>
+    ${x?`<p><span class="badge b-excluded">excluded</span>
+      Withheld from Claude by <b>${esc(x.actor)}</b> on ${esc(String(x.changed_at))}${
+      x.reason?`: ${esc(x.reason)}`:''}</p>`:''}
     <p>${esc(r.summary||'')}</p>
     <p class="muted" style="font-size:12px">sha256 ${esc(r.sha256)} · bucket ${esc(r.bucket)} ·
        classified by ${esc(r.classified_by||'n/a')} · policy decision

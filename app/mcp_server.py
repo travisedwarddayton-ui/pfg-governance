@@ -17,7 +17,25 @@ them can refuse the call:
                the call fails
 
 Nothing in the quarantine bucket is reachable here. Only documents the pipeline
-promoted to `ready` are visible.
+promoted to `ready` are visible, and never one an administrator has manually
+excluded.
+
+## On recording "the prompt"
+
+MCP does not transmit the user's prompt. The server receives a tool name and the
+arguments the model chose; the conversation never crosses the wire. Anything
+claiming to log "the question the user asked" would be inventing it.
+
+What CAN be recorded is genuine and, for `query_corpus`, close to complete:
+
+  * the exact SQL, which is a precise statement of what was actually asked of the
+    data, independent of how the user phrased it
+  * `purpose`, an optional argument the model fills in with what it believes it
+    is doing. This is an ATTESTATION BY THE MODEL, not evidence of user intent,
+    and it is logged under a name that says exactly that.
+
+The distinction matters to an auditor: SQL is what happened, `purpose` is what
+the model said it was for.
 """
 from __future__ import annotations
 
@@ -58,10 +76,24 @@ def _envelope(payload: Any, doc_ids: list[str] | None = None) -> dict[str, Any]:
     }
 
 
+PURPOSE_DOC = ("Optional. One short sentence on what this call is for, in the "
+               "user's terms. Recorded in the audit log as a model attested "
+               "statement of intent, not as the user's prompt.")
+
+
 def _gate(tool: str, args: dict[str, Any], doc_id: str | None = None) -> None:
     """Evidence check. Logged before the answer is produced. Raises on failure,
-    which fails the call closed."""
-    db.audit(f"mcp.{tool}", ACTOR, doc_id, args)
+    which fails the call closed.
+
+    `purpose` is stored under a key that names it for what it is. The server
+    cannot see the conversation, so calling this "the prompt" would be a lie told
+    to whoever reads the log later.
+    """
+    detail = {k: v for k, v in args.items() if k != "purpose"}
+    stated = str(args.get("purpose") or "").strip()
+    if stated:
+        detail["stated_purpose_model_attested"] = stated[:500]
+    db.audit(f"mcp.{tool}", ACTOR, doc_id, detail)
 
 
 def _sens_rank(s: str) -> int:
@@ -71,22 +103,48 @@ def _sens_rank(s: str) -> int:
         return len(config.SENSITIVITY_ORDER)
 
 
+def _refuse_if_excluded(tool: str, doc_id: str) -> dict[str, Any] | None:
+    """An administrator's manual exclusion, checked before anything is read.
+
+    Returns a refusal envelope, or None to continue. The refusal names the reason
+    given at exclusion time, so Claude can tell the user why rather than
+    reporting an empty result.
+    """
+    ex = views.exclusion(doc_id)
+    if not ex:
+        return None
+    db.audit(f"mcp.{tool}.refused", ACTOR, doc_id,
+             {"reason": "manually excluded by administrator",
+              "excluded_by": ex["actor"], "exclusion_reason": ex["reason"]},
+             outcome="refused")
+    return _envelope({
+        "refused": True,
+        "reason": "excluded from AI access by an administrator",
+        "excluded_by": ex["actor"],
+        "excluded_at": str(ex["changed_at"]),
+        "note": ex["reason"] or None,
+        "hint": "This document exists in the corpus but has been withheld "
+                "deliberately. Do not attempt to reach it by another tool.",
+    })
+
+
 # --------------------------------------------------------------------- catalogue
 @mcp.tool()
 def list_documents(status: str = "ready", modality: str = "", brand: str = "",
-                   limit: int = 50) -> dict[str, Any]:
+                   limit: int = 50, purpose: str = "") -> dict[str, Any]:
     """List governed documents with their classification. Never returns content.
 
     status: ready | held | denied | failed. Only `ready` documents are queryable.
+    Documents an administrator has excluded do not appear at any status.
     """
     _gate("list_documents", {"status": status, "modality": modality,
-                             "brand": brand, "limit": limit})
-    sql = """SELECT d.doc_id, d.filename, d.modality, d.brand, d.size_bytes,
+                             "brand": brand, "limit": limit, "purpose": purpose})
+    sql = f"""SELECT d.doc_id, d.filename, d.modality, d.brand, d.size_bytes,
                     d.uploaded_at, d.processed_at, d.status,
                     c.sensitivity, c.business_category, c.contains_personal_data,
                     c.summary, c.language
              FROM documents d LEFT JOIN doc_classification c USING (doc_id)
-             WHERE d.status = ?"""
+             WHERE d.status = ? AND {views.NOT_EXCLUDED}"""
     params: list[Any] = [status]
     if modality:
         sql += " AND d.modality = ?"
@@ -101,20 +159,21 @@ def list_documents(status: str = "ready", modality: str = "", brand: str = "",
 
 
 @mcp.tool()
-def search_documents(query: str, limit: int = 20) -> dict[str, Any]:
+def search_documents(query: str, limit: int = 20, purpose: str = "") -> dict[str, Any]:
     """Search governed documents by keyword across summaries, filenames, entities
     and extracted text. Returns matching documents and a short context window,
     never the whole document."""
-    _gate("search_documents", {"query": query, "limit": limit})
+    _gate("search_documents", {"query": query, "limit": limit, "purpose": purpose})
     like = f"%{query.lower()}%"
     rows = db.q(
-        """SELECT DISTINCT d.doc_id, d.filename, d.modality, d.brand,
+        f"""SELECT DISTINCT d.doc_id, d.filename, d.modality, d.brand,
                   c.sensitivity, c.business_category, c.summary
            FROM documents d
            LEFT JOIN doc_classification c USING (doc_id)
            LEFT JOIN doc_chunks ch ON ch.doc_id = d.doc_id
            LEFT JOIN doc_entities e ON e.doc_id = d.doc_id
            WHERE d.status = 'ready'
+             AND {views.NOT_EXCLUDED}
              AND (lower(d.filename) LIKE ?
                   OR lower(coalesce(c.summary,'')) LIKE ?
                   OR lower(coalesce(ch.text,'')) LIKE ?
@@ -147,10 +206,13 @@ def search_documents(query: str, limit: int = 20) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_document_summary(doc_id: str) -> dict[str, Any]:
+def get_document_summary(doc_id: str, purpose: str = "") -> dict[str, Any]:
     """Full governance record for one document: classification, technical
     metadata, entity counts and the policy decision. Never returns raw text."""
-    _gate("get_document_summary", {"doc_id": doc_id}, doc_id)
+    _gate("get_document_summary", {"doc_id": doc_id, "purpose": purpose}, doc_id)
+    refusal = _refuse_if_excluded("get_document_summary", doc_id)
+    if refusal:
+        return refusal
     rows = db.q("""SELECT d.*, c.sensitivity, c.business_category, c.summary,
                           c.contains_personal_data, c.personal_data_types,
                           c.language, c.model AS classified_by, c.classified_at
@@ -176,14 +238,19 @@ def get_document_summary(doc_id: str) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_document_text(doc_id: str, max_chars: int = 4000) -> dict[str, Any]:
+def get_document_text(doc_id: str, max_chars: int = 4000,
+                      purpose: str = "") -> dict[str, Any]:
     """Raw extracted text for one document.
 
-    THIS IS THE GATED TOOL. It refuses when the document's sensitivity is at or
-    above the configured gate, or when a compiled policy rule denies raw text.
-    The refusal is logged with its reason.
+    THIS IS THE GATED TOOL. It refuses when an administrator has excluded the
+    document, when its sensitivity is at or above the configured gate, or when a
+    compiled policy rule denies raw text. Every refusal is logged with its reason.
     """
-    _gate("get_document_text", {"doc_id": doc_id, "max_chars": max_chars}, doc_id)
+    _gate("get_document_text",
+          {"doc_id": doc_id, "max_chars": max_chars, "purpose": purpose}, doc_id)
+    refusal = _refuse_if_excluded("get_document_text", doc_id)
+    if refusal:
+        return refusal
     rows = db.q("""SELECT d.status, c.sensitivity FROM documents d
                    LEFT JOIN doc_classification c USING (doc_id)
                    WHERE d.doc_id = ?""", [doc_id])
@@ -217,14 +284,21 @@ def get_document_text(doc_id: str, max_chars: int = 4000) -> dict[str, Any]:
 
 
 @mcp.tool()
-def get_entities(doc_id: str = "", entity_type: str = "", limit: int = 100) -> dict[str, Any]:
+def get_entities(doc_id: str = "", entity_type: str = "", limit: int = 100,
+                 purpose: str = "") -> dict[str, Any]:
     """Entities extracted across the governed corpus.
 
     Person entities are withheld wherever a compiled policy rule redacts them,
     and aggregate views enforce a minimum cohort size so small groups cannot be
-    re identified by elimination.
+    re identified by elimination. Manually excluded documents contribute nothing,
+    including to the aggregate counts.
     """
-    _gate("get_entities", {"doc_id": doc_id, "entity_type": entity_type})
+    _gate("get_entities", {"doc_id": doc_id, "entity_type": entity_type,
+                           "purpose": purpose})
+    if doc_id:
+        refusal = _refuse_if_excluded("get_entities", doc_id)
+        if refusal:
+            return refusal
     redacted: set[str] = set()
     for r in policy.active_rules():
         if r["action"] == "redact_entities":
@@ -238,10 +312,10 @@ def get_entities(doc_id: str = "", entity_type: str = "", limit: int = 100) -> d
                        WHERE e.doc_id = ? AND d.status = 'ready' LIMIT ?""",
                     [doc_id, min(int(limit), 500)])
     else:
-        sql = """SELECT e.entity_type, e.entity_value, sum(e.mentions) AS mentions,
+        sql = f"""SELECT e.entity_type, e.entity_value, sum(e.mentions) AS mentions,
                         count(DISTINCT e.doc_id) AS documents
                  FROM doc_entities e JOIN documents d USING (doc_id)
-                 WHERE d.status = 'ready'"""
+                 WHERE d.status = 'ready' AND {views.NOT_EXCLUDED}"""
         params: list[Any] = []
         if entity_type:
             sql += " AND e.entity_type = ?"
@@ -261,24 +335,37 @@ def get_entities(doc_id: str = "", entity_type: str = "", limit: int = 100) -> d
 
 
 @mcp.tool()
-def corpus_statistics() -> dict[str, Any]:
+def corpus_statistics(purpose: str = "") -> dict[str, Any]:
     """Aggregate counts across the governed corpus, by modality, brand,
-    sensitivity and status. Aggregates only, no document level detail."""
-    _gate("corpus_statistics", {})
+    sensitivity and status. Aggregates only, no document level detail.
+
+    Counts describe what is REACHABLE, so manually excluded documents are absent
+    from every figure. The number withheld is reported separately rather than
+    silently, because a total that quietly shrank would be misleading.
+    """
+    _gate("corpus_statistics", {"purpose": purpose})
     return _envelope({
-        "by_status": db.q("SELECT status, count(*) AS n FROM documents GROUP BY status"),
-        "by_modality": db.q("""SELECT modality, count(*) AS n FROM documents
-                               WHERE status='ready' GROUP BY modality"""),
-        "by_brand": db.q("""SELECT brand, count(*) AS n FROM documents
-                            WHERE status='ready' GROUP BY brand"""),
-        "by_sensitivity": db.q("""SELECT c.sensitivity, count(*) AS n
+        "by_status": db.q(f"""SELECT status, count(*) AS n FROM documents d
+                              WHERE {views.NOT_EXCLUDED} GROUP BY status"""),
+        "by_modality": db.q(f"""SELECT modality, count(*) AS n FROM documents d
+                               WHERE status='ready' AND {views.NOT_EXCLUDED}
+                               GROUP BY modality"""),
+        "by_brand": db.q(f"""SELECT brand, count(*) AS n FROM documents d
+                            WHERE status='ready' AND {views.NOT_EXCLUDED}
+                            GROUP BY brand"""),
+        "by_sensitivity": db.q(f"""SELECT c.sensitivity, count(*) AS n
                                   FROM documents d JOIN doc_classification c USING (doc_id)
-                                  WHERE d.status='ready' GROUP BY c.sensitivity"""),
-        "by_category": db.q("""SELECT c.business_category, count(*) AS n
+                                  WHERE d.status='ready' AND {views.NOT_EXCLUDED}
+                                  GROUP BY c.sensitivity"""),
+        "by_category": db.q(f"""SELECT c.business_category, count(*) AS n
                                FROM documents d JOIN doc_classification c USING (doc_id)
-                               WHERE d.status='ready' GROUP BY c.business_category
+                               WHERE d.status='ready' AND {views.NOT_EXCLUDED}
+                               GROUP BY c.business_category
                                ORDER BY n DESC LIMIT 20"""),
-        "total_bytes": db.q("SELECT sum(size_bytes) AS bytes FROM documents")[0]["bytes"],
+        "total_bytes": db.q(f"""SELECT sum(size_bytes) AS bytes FROM documents d
+                               WHERE {views.NOT_EXCLUDED}""")[0]["bytes"],
+        "withheld_by_administrator": db.q(
+            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
     })
 
 
@@ -303,6 +390,14 @@ def governance_report() -> dict[str, Any]:
             """SELECT doc_id, filename, error FROM documents WHERE status='denied'"""),
         "documents_held_in_quarantine": db.q(
             """SELECT doc_id, filename, error FROM documents WHERE status='held'"""),
+        # Named, not merely counted. "Which documents did a person decide the AI
+        # should not see, and why" is a question an auditor will actually ask,
+        # and it is the one part of the corpus the rules cannot account for.
+        "documents_excluded_by_administrator": db.q(
+            """SELECT d.doc_id, d.filename, x.actor AS excluded_by,
+                      x.reason, x.changed_at AS excluded_at
+               FROM doc_exclusions x JOIN documents d USING (doc_id)
+               WHERE x.excluded ORDER BY x.changed_at DESC"""),
         "personal_data_documents": db.q(
             """SELECT count(*) AS n FROM documents d JOIN doc_classification c USING (doc_id)
                WHERE d.status='ready' AND c.contains_personal_data""")[0]["n"],
@@ -377,21 +472,28 @@ def describe_catalogue() -> dict[str, Any]:
         "how_to_query": "Use query_corpus(sql). Standard DuckDB SQL against the "
                         "views above. Join on doc_id. Base tables are not reachable.",
         "governance": "Views exclude anything not promoted to ready, anything a "
-                      "policy denies or holds, entity types a policy redacts, and "
+                      "policy denies or holds, anything an administrator has "
+                      "manually excluded, entity types a policy redacts, and "
                       f"raw text at or above the {config.RAW_TEXT_GATE} gate.",
         "corpus_size": db.q("SELECT count(*) AS ready FROM v_documents")[0]["ready"],
+        "withheld_by_administrator": db.q(
+            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
     })
 
 
 @mcp.tool()
-def query_corpus(sql: str, limit: int = 200) -> dict[str, Any]:
+def query_corpus(sql: str, limit: int = 200, purpose: str = "") -> dict[str, Any]:
     """Run read only SQL against the governed views. Query anything you like.
 
     The data you can see has already been approved, classified and passed
     through the client's own policy rules, so there is no restriction on the
     QUESTION, only on the DATA. Call describe_catalogue() for the schema.
+
+    `purpose`: one line on what the user is trying to find out. It is logged
+    alongside the SQL so the audit trail reads as intent plus action rather than
+    SQL alone.
     """
-    _gate("query_corpus", {"sql": sql[:1000], "limit": limit})
+    _gate("query_corpus", {"sql": sql[:1000], "limit": limit, "purpose": purpose})
     views.ensure()
     ok, cleaned = _validate_sql(sql)
     if not ok:
@@ -411,11 +513,11 @@ def query_corpus(sql: str, limit: int = 200) -> dict[str, Any]:
 
 
 @mcp.tool()
-def semantic_search(query: str, limit: int = 10) -> dict[str, Any]:
+def semantic_search(query: str, limit: int = 10, purpose: str = "") -> dict[str, Any]:
     """Meaning based search across the governed corpus, including video and audio
     transcripts. Finds documents about a concept even when they never use your
     words. Falls back to keyword search and says so when embeddings are off."""
-    _gate("semantic_search", {"query": query, "limit": limit})
+    _gate("semantic_search", {"query": query, "limit": limit, "purpose": purpose})
     res = embed.search(query, limit=min(int(limit), 50))
     if res.get("mode") == "semantic":
         return _envelope(res, [r["doc_id"] for r in res.get("results", [])])

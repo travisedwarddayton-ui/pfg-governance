@@ -154,6 +154,68 @@ DELETE FROM v_documents   ->  refused: only SELECT and WITH queries are permitte
 refreshed on ingest and whenever a rule is toggled, so the views always reflect
 the rules enforcing right now.
 
+### Manual exclusion: the intervention no rule can express
+
+Rules generalise; judgement does not. An administrator will always know things
+about a specific file that no policy states: it is a draft, it is superseded, it
+was shared in confidence, it is simply not something they want an AI answering
+from. The **Access** column on the Documents page is that intervention, one file
+at a time, and it takes effect on the next call.
+
+It is deliberately **one way**:
+
+| | |
+|---|---|
+| **Exclude** | Overrides the policy engine. A person can always be more restrictive than the rules. |
+| **Include** | Only clears the exclusion. It cannot resurrect a document that policy denied, held, or never promoted. |
+
+If "include" could override policy it would be a hole in the control rather than
+an addition to it, and every compiled rule would become advisory. A human may
+always subtract; only the policy may add. Verified: including a document the PHI
+rule denied leaves it absent from `v_documents` and still refused by
+`get_document_text`.
+
+`doc_exclusions` is deliberately **not** part of `doc_access`. `refresh_access()`
+rebuilds that table from the rules, and a human decision must not be erasable by
+someone toggling a rule.
+
+**Exclusion is enforced in two places, because there are two paths to the data.**
+The governed views carry a `NOT coalesce(x.excluded, FALSE)` clause, and the MCP
+tools that read base tables directly all append `views.NOT_EXCLUDED`, which has a
+single definition so no tool can quietly forget it. Filtering only the views
+would have left `list_documents`, `search_documents` and `get_document_text`
+wide open.
+
+The compliance view keeps what the others drop. `v_governance` still returns the
+row and adds `manually_excluded`, `excluded_by`, `exclusion_reason` and
+`excluded_at`, and `governance_report()` names every excluded document. An
+auditor's question is *"what was withheld from the AI, and on whose authority"*,
+and a report that hid its own exclusions could not answer it. `corpus_statistics`
+reports `withheld_by_administrator` rather than silently returning a smaller
+total.
+
+Both directions are written to the audit log, with the reason typed at exclusion
+time, so *"who put this back, and when"* is answerable too.
+
+### Can the MCP server record the prompt?
+
+**No, and nothing here pretends otherwise.** MCP transmits a tool name and the
+arguments the model chose. The conversation never crosses the wire, so the server
+cannot see what the user typed. Any field labelled "the user's question" would be
+fabricated.
+
+Two things that *are* real were added instead:
+
+* **The SQL.** `query_corpus` already logs the exact statement, which is a
+  precise record of what was asked **of the data**, independent of phrasing.
+* **`purpose`**, an optional argument on every read tool. The model fills it in
+  with what it believes it is doing. It is logged as
+  `stated_purpose_model_attested`, a name chosen so that whoever reads the log in
+  a year cannot mistake it for evidence of user intent.
+
+The distinction matters to an auditor: **SQL is what happened, `purpose` is what
+the model said it was for.** Only the first is evidence.
+
 ### Content deduplication
 
 The object key **is** the SHA-256, so the store never holds two copies. That is not
@@ -182,7 +244,7 @@ detectable by recomputation rather than merely prevented by configuration. That
 is portable across storage backends and demonstrable to an auditor.
 `governance_report()` returns the chain verification inline.
 
-## Two bugs worth knowing about
+## Three bugs worth knowing about
 
 **1. `guided_json` is silently ignored by current vLLM.** It returns HTTP 200
 with unconstrained output instead of erroring, so a `try/except` around it never
@@ -192,7 +254,19 @@ the rules matched nothing, and a health record sailed through as `allow`.
 also verifies the required keys came back, because a silently ignored constraint
 still yields valid JSON.
 
-**2. Two model calls need one vocabulary.** The classifier emitted
+**2. The OAuth resource URI was computed twice, differently.** The discovery
+metadata derived the origin from the request scheme; the bearer check on `/mcp`
+defaulted the scheme to `https`. Over plain HTTP the two disagreed, so a token
+obtained exactly as advertised was refused by the server that had just issued it
+(*"token audience does not match this resource"*), and the documented
+`http://localhost:8123/mcp/` endpoint could not authenticate at all. It was
+invisible through Cloudflare, because the tunnel always sets
+`x-forwarded-proto: https` and both sides then agreed. Audience binding was doing
+its job correctly; there were simply two definitions of the audience. There is
+now one, `oauth.origin()`, used by both. Found by testing the local endpoint
+rather than only the public one.
+
+**3. Two model calls need one vocabulary.** The classifier emitted
 `medical_conditions`; the compiled rule said `health`; nothing matched. Both
 sides are now pinned to `config.PERSONAL_DATA_TYPES`. A controlled vocabulary is
 not tidiness here, it is the thing that makes policy as data work at all.

@@ -77,6 +77,14 @@ CREATE TABLE IF NOT EXISTS doc_entities (
     mentions        INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS doc_exclusions (
+    doc_id          VARCHAR PRIMARY KEY,
+    excluded        BOOLEAN,
+    reason          VARCHAR,
+    actor           VARCHAR,
+    changed_at      TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     seq             BIGINT,
     ts              TIMESTAMP,
