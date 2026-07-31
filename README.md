@@ -39,10 +39,39 @@ which does not match. Compose networks get `br-*` names and do.
 
 | Endpoint | |
 |---|---|
-| `http://localhost:8123` | UI: upload, documents, policies, integrations, audit |
-| `http://localhost:8123/mcp` | MCP, streamable HTTP |
+| **https://pfg.realtimedata.ai** | public UI |
+| **https://pfg.realtimedata.ai/mcp/** | public MCP, use in claude.ai (trailing slash) |
+| `http://localhost:8123` | UI, local |
+| `http://localhost:8123/mcp/` | MCP, local |
 | `http://localhost:8123/health` | health, model status, audit chain |
 | `http://localhost:9101` | MinIO console |
+
+## Deployment and reboot persistence
+
+Public hostname is a Cloudflare **named tunnel**, built to match the as-built
+pattern already used by apostles and nyu on this host.
+
+| Piece | |
+|---|---|
+| Tunnel | `pfg`, id `d7a420b2-1224-41a4-84af-a47fc039bb78`, remotely managed |
+| Ingress | `pfg.realtimedata.ai` to `http://localhost:8123` |
+| DNS | CNAME `pfg` to `<tunnel-id>.cfargotunnel.com`, proxied |
+| Service | `cloudflared-pfg.service`, enabled, `--protocol http2` |
+| Boot delay | drop-in copied from apostles: ordered after Proton VPN plus a 20s settle |
+| Watchdog | added to `cf-tunnel-watchdog.sh`, heals the zombie-connection boot bug |
+| Token | `~/.config/cloudflare/pfg-tunnel-token`, mode 600 |
+
+Survives reboot through three independent things, all verified enabled:
+`docker.service` enabled at boot, the container carries
+`restart: unless-stopped`, and `cloudflared-pfg.service` is enabled.
+
+`--protocol http2` is mandatory on this host. Without it the tunnel comes up but
+the edge serves 1033.
+
+**One dependency to know about.** The container does not depend on vLLM to start.
+If the model is unreachable after a reboot the app still comes up and the
+pipeline **fails closed**: every document classifies as `confidential` with
+`contains_personal_data: true` rather than being wrongly cleared.
 
 ## The governance model
 
