@@ -1,0 +1,22 @@
+services:
+  pfg-governance:
+    build: .
+    image: pfg-governance:0.1.0
+    container_name: pfg-governance
+    ports:
+      - "8123:8080"     # UI + MCP
+      - "9101:9001"     # MinIO console
+    volumes:
+      - pfg-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach the vLLM on the host
+    environment:
+      LLM_BASE_URL: http://host.docker.internal:8000/v1
+      ENABLE_EMBEDDINGS: "0"
+      LLM_MODEL: qwen3-30b
+      LLM_MODEL_POLICY: qwen3-30b
+      LLM_MODEL_CLASSIFY: qwen3-30b
+      RAW_TEXT_GATE: personal
+    restart: unless-stopped
+volumes:
+  pfg-data:

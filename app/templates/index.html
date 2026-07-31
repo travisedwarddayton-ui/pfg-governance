@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PFG AI Governance</title>
+<style>
+:root{
+  --pf-purple:#582C83; --pf-purple-2:#3F1E5F; --pf-yellow:#FCE300;
+  --ink:#14101c; --panel:#1c1528; --panel-2:#241a33; --line:#3a2c4f;
+  --muted:#a394bb; --text:#f3eefb; --ok:#3ddc84; --warn:#ffb020; --bad:#ff5470;
+  --sans:"Inter","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);font-size:14px}
+a{color:var(--pf-yellow)}
+header{background:linear-gradient(120deg,var(--pf-purple) 0%,var(--pf-purple-2) 100%);
+  padding:16px 26px;display:flex;align-items:center;gap:18px;border-bottom:3px solid var(--pf-yellow)}
+header .logo{width:40px;height:40px;border-radius:9px;background:var(--pf-yellow);color:var(--pf-purple);
+  display:grid;place-items:center;font-weight:900;font-size:19px;letter-spacing:-1px}
+header h1{margin:0;font-size:18px;font-weight:800;letter-spacing:.3px}
+header .sub{margin:2px 0 0;font-size:11.5px;color:#e4d8f5;letter-spacing:.16em;text-transform:uppercase}
+header .spacer{flex:1}
+.pill{font-size:11px;padding:5px 11px;border-radius:999px;background:#ffffff1f;border:1px solid #ffffff33}
+.pill.on{background:var(--ok);color:#052; border-color:transparent;font-weight:700}
+.pill.off{background:var(--bad);color:#3b0010;border-color:transparent;font-weight:700}
+
+nav{display:flex;gap:2px;background:var(--panel);padding:0 18px;border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:20}
+nav button{background:none;border:none;color:var(--muted);padding:13px 18px;font-size:13px;
+  font-weight:600;cursor:pointer;border-bottom:3px solid transparent;font-family:inherit}
+nav button:hover{color:var(--text)}
+nav button.active{color:var(--pf-yellow);border-bottom-color:var(--pf-yellow)}
+main{padding:22px 26px;max-width:1400px}
+section{display:none} section.active{display:block}
+h2{font-size:16px;margin:0 0 4px} .lede{color:var(--muted);margin:0 0 16px;font-size:13px}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.14em;color:var(--pf-yellow)}
+
+#drop{border:2px dashed #5b4580;border-radius:14px;padding:44px 20px;text-align:center;
+  background:var(--panel-2);cursor:pointer;transition:.15s}
+#drop:hover,#drop.over{border-color:var(--pf-yellow);background:#2c2040}
+#drop .big{font-size:17px;font-weight:700;margin-bottom:6px}
+#drop .small{color:var(--muted);font-size:12.5px}
+
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+label.fld{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.1em}
+select,input[type=text],textarea{background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+  border-radius:8px;padding:9px 11px;font-family:inherit;font-size:13px}
+textarea{width:100%;min-height:120px;resize:vertical}
+button.btn{background:var(--pf-yellow);color:#241a33;border:none;border-radius:8px;padding:10px 17px;
+  font-weight:800;cursor:pointer;font-family:inherit;font-size:13px}
+button.btn:hover{filter:brightness(1.08)}
+button.btn.ghost{background:transparent;color:var(--pf-yellow);border:1px solid var(--pf-yellow)}
+button.btn.sm{padding:6px 11px;font-size:12px}
+button.btn.danger{background:var(--bad);color:#fff}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;
+  padding:0 10px 8px 0;border-bottom:1px solid var(--line)}
+td{padding:9px 10px 9px 0;border-bottom:1px solid #2a2038;vertical-align:top}
+tr:hover td{background:#241a3350}
+
+.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:800;
+  letter-spacing:.04em;text-transform:uppercase}
+.b-public{background:#2a4d3a;color:#8ef0b4}
+.b-internal{background:#2b3a52;color:#9ec9ff}
+.b-confidential{background:#54401a;color:#ffd482}
+.b-personal{background:#5a2233;color:#ff9db4}
+.b-special_category{background:#6b1220;color:#ff8098}
+.b-ready{background:#204a33;color:#7cf0ae}
+.b-held{background:#5a4416;color:#ffd071}
+.b-denied{background:#5e1524;color:#ff8fa6}
+.b-failed{background:#4a2020;color:#ff9b9b}
+.b-processing,.b-quarantined{background:#33284a;color:#c3aef0}
+.b-block{background:#5e1524;color:#ff8fa6}
+.b-warn{background:#54401a;color:#ffd482}
+
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat div{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.stat .n{font-size:25px;font-weight:800;color:var(--pf-yellow);line-height:1}
+.stat .l{font-size:11px;color:var(--muted);margin-top:5px;text-transform:uppercase;letter-spacing:.08em}
+
+.rule{border:1px solid var(--line);border-radius:11px;padding:14px 16px;margin-bottom:11px;background:var(--panel-2)}
+.rule.on{border-left:4px solid var(--ok)}
+.rule.off{border-left:4px solid #55446e;opacity:.75}
+.rule .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rule .nm{font-weight:800;font-size:13.5px}
+.rule .desc{color:var(--muted);margin:7px 0;font-size:12.5px;line-height:1.5}
+.rule code{background:#160f22;padding:2px 6px;border-radius:5px;font-size:11.5px;color:#d9c6ff}
+.rule .when{font-size:11.5px;color:#bda9dd;margin-top:6px}
+.switch{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:#120d1c;
+  border:1px solid var(--line);border-radius:9px;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap}
+.muted{color:var(--muted)}
+.right{text-align:right}
+.chain{padding:9px 13px;border-radius:9px;font-size:12.5px;font-weight:700}
+.chain.ok{background:#12351f;color:#7cf0ae} .chain.bad{background:#3d0f1a;color:#ff8fa6}
+#toast{position:fixed;right:20px;bottom:20px;background:var(--pf-purple);border:1px solid var(--pf-yellow);
+  color:#fff;padding:12px 17px;border-radius:10px;display:none;z-index:99;max-width:380px;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">PF</div>
+  <div>
+    <h1>Planet Fitness Group</h1>
+    <p class="sub">AI Governance Layer</p>
+  </div>
+  <div class="spacer"></div>
+  <span class="pill">classifier: {{ model }}</span>
+  <span class="pill {{ 'on' if llm_ok else 'off' }}">{{ 'local model online' if llm_ok else 'local model offline — failing closed' }}</span>
+</header>
+
+<nav>
+  <button class="active" data-tab="upload">Upload</button>
+  <button data-tab="documents">Documents</button>
+  <button data-tab="policies">Policies &amp; Rules</button>
+  <button data-tab="integrations">Integrations</button>
+  <button data-tab="audit">Audit</button>
+</nav>
+
+<main>
+
+<!-- ------------------------------------------------------------------ UPLOAD -->
+<section id="upload" class="active">
+  <h2>Upload media for governed query</h2>
+  <p class="lede">Any format. Everything lands in quarantine, is classified locally, and is only made
+     queryable after it passes your policy rules.</p>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:14px">
+      <label class="fld">Brand
+        <select id="brand">
+          {% for b in brands %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div id="drop">
+      <div class="big">Drop files here, or click to choose</div>
+      <div class="small">PDF, Word, PowerPoint, Excel, text, images, video, audio</div>
+      <input type="file" id="file" multiple hidden>
+    </div>
+  </div>
+
+  <div class="card"><h3>Pipeline</h3><div id="joblog" class="log">Waiting for a file.</div></div>
+</section>
+
+<!-- --------------------------------------------------------------- DOCUMENTS -->
+<section id="documents">
+  <h2>Governed corpus</h2>
+  <p class="lede">Only documents with status <b>ready</b> are reachable by Claude through MCP.</p>
+  <div class="card"><h3>Overview</h3><div id="stats" class="stat"></div></div>
+  <div class="card">
+    <h3>Documents</h3>
+    <table><thead><tr>
+      <th>File</th><th>Type</th><th>Brand</th><th>Status</th><th>Sensitivity</th>
+      <th>Category</th><th>PII</th><th class="right">Size</th>
+    </tr></thead><tbody id="docs"></tbody></table>
+  </div>
+  <div class="card" id="docdetail" style="display:none"><h3>Detail</h3><div id="docbody"></div></div>
+</section>
+
+<!-- ---------------------------------------------------------------- POLICIES -->
+<section id="policies">
+  <h2>Policies and compiled rules</h2>
+  <p class="lede">Upload your policy. The system reads it and proposes enforceable rules.
+     <b>Nothing enforces until you switch it on.</b></p>
+
+  <div class="row" style="align-items:stretch;gap:16px">
+    <div class="card" style="flex:1;min-width:320px">
+      <h3>Write a policy</h3>
+      <input type="text" id="ptname" placeholder="Policy name, e.g. Charte IA" style="width:100%;margin-bottom:9px">
+      <textarea id="pttext" placeholder="e.g. No PHI or health data of any kind may be uploaded or processed. Trainee records must never be returned as raw text. Payroll documents are restricted to Finance."></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" id="ptgo">Compile to rules</button></div>
+    </div>
+    <div class="card" style="flex:1;min-width:320px">
+      <h3>Or upload a policy document</h3>
+      <p class="muted" style="font-size:12.5px">A Charte IA, a GDPR note, a Qualiopi requirement.
+         PDF, Word, PowerPoint or text.</p>
+      <input type="file" id="pfile" hidden>
+      <div class="row"><button class="btn ghost" id="pfgo">Choose policy file</button>
+        <span id="pfname" class="muted"></span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Detected rules</h3>
+    <div class="row" style="margin-bottom:12px">
+      <span id="rulecounts" class="muted"></span>
+      <div style="flex:1"></div>
+      <button class="btn ghost sm" id="allon">Activate all</button>
+      <button class="btn ghost sm" id="alloff">Deactivate all</button>
+    </div>
+    <div id="rules"></div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------ INTEGRATIONS -->
+<section id="integrations">
+  <h2>Integrations</h2>
+  <p class="lede">Every system PFG runs. Each one names the LangGraph extraction node that will
+     pull from it, so a connector ships by adding a node, never by editing the pipeline.</p>
+  <div class="card"><h3>Coverage</h3><div id="intstats" class="stat"></div></div>
+  <div class="card">
+    <h3>Systems</h3>
+    <table><thead><tr>
+      <th>System</th><th>Vendor</th><th>Category</th><th>Route</th><th>Auth</th>
+      <th>Extraction node</th><th>Status</th><th></th>
+    </tr></thead><tbody id="ints"></tbody></table>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------------- AUDIT -->
+<section id="audit">
+  <h2>Audit trail</h2>
+  <p class="lede">Every call logged before it is answered, hash chained so tampering is detectable.</p>
+  <div class="card"><h3>Chain integrity</h3><div id="chain"></div></div>
+  <div class="card"><h3>Entries</h3><div id="auditlog" class="log"></div></div>
+</section>
+
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = (u,o) => fetch(u,o).then(r => r.json());
+function toast(m, ms=4200){ const t=$('#toast'); t.textContent=m; t.style.display='block';
+  clearTimeout(t._t); t._t=setTimeout(()=>t.style.display='none', ms); }
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function bytes(n){ if(!n) return '0 B'; const u=['B','KB','MB','GB','TB']; let i=0,x=Number(n);
+  while(x>=1024 && i<u.length-1){x/=1024;i++;} return x.toFixed(i?1:0)+' '+u[i]; }
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('section').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); $('#'+b.dataset.tab).classList.add('active');
+  if(b.dataset.tab==='documents'){ loadDocs(); loadStats(); }
+  if(b.dataset.tab==='policies') loadRules();
+  if(b.dataset.tab==='integrations') loadInts();
+  if(b.dataset.tab==='audit') loadAudit();
+});
+
+/* ---------------------------------------------------------------- upload */
+const drop=$('#drop'), fileInput=$('#file');
+drop.onclick = () => fileInput.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); send(e.dataTransfer.files); };
+fileInput.onchange = () => send(fileInput.files);
+
+let logLines = [];
+function plog(s){ logLines.push(s); if(logLines.length>400) logLines.shift();
+  const el=$('#joblog'); el.textContent = logLines.join('\n'); el.scrollTop = el.scrollHeight; }
+
+async function send(files){
+  for(const f of files){
+    plog(`▶ ${f.name}  (${bytes(f.size)})`);
+    const fd = new FormData(); fd.append('file', f); fd.append('brand', $('#brand').value);
+    let r;
+    try { r = await api('/api/upload', {method:'POST', body:fd}); }
+    catch(e){ plog(`  ✕ upload failed: ${e}`); continue; }
+    poll(r.job_id, f.name);
+  }
+}
+function poll(id, name){
+  const iv = setInterval(async () => {
+    const j = await api('/api/job/'+id);
+    if(j.state === 'done'){
+      clearInterval(iv);
+      (j.log||[]).forEach(l => plog('   · '+l));
+      const c = j.classification || {};
+      const verdict = j.status === 'denied' ? '⛔ DENIED BY POLICY'
+                    : j.status === 'held'   ? '⏸ HELD IN QUARANTINE'
+                    : j.status === 'ready'  ? '✔ GOVERNED, queryable'
+                    : '⚠ '+j.status;
+      plog(`  ${verdict}  ${c.sensitivity?('· '+c.sensitivity+' · '+(c.business_category||'')):''}`);
+      plog('');
+      loadDocs(); loadStats();
+      if(j.status==='denied') toast(`${name} was denied by an active policy rule and deleted.`);
+    } else if(j.state === 'error'){
+      clearInterval(iv); plog(`  ✕ ${j.error}`); plog('');
+    }
+  }, 1200);
+}
+
+/* -------------------------------------------------------------- documents */
+async function loadStats(){
+  const s = await api('/api/stats');
+  const t = s.totals || {};
+  const cell = (n,l) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  let h = cell(t.documents||0,'documents') + cell(bytes(t.bytes),'stored');
+  (s.by_status||[]).forEach(r => h += cell(r.n, r.status));
+  (s.by_sensitivity||[]).forEach(r => h += cell(r.n, r.sensitivity||'unclassified'));
+  $('#stats').innerHTML = h;
+}
+async function loadDocs(){
+  const d = await api('/api/documents');
+  $('#docs').innerHTML = (d.documents||[]).map(r => `
+    <tr style="cursor:pointer" onclick="showDoc('${r.doc_id}')">
+      <td><b>${esc(r.filename)}</b></td>
+      <td>${esc(r.modality)}</td>
+      <td>${esc(r.brand)}</td>
+      <td><span class="badge b-${esc(r.status)}">${esc(r.status)}</span></td>
+      <td>${r.sensitivity?`<span class="badge b-${esc(r.sensitivity)}">${esc(r.sensitivity)}</span>`:'<span class="muted">—</span>'}</td>
+      <td>${esc(r.business_category||'')}</td>
+      <td>${r.contains_personal_data?'<span class="badge b-personal">yes</span>':'<span class="muted">no</span>'}</td>
+      <td class="right">${bytes(r.size_bytes)}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="muted">Nothing uploaded yet.</td></tr>';
+}
+async function showDoc(id){
+  const r = await api('/api/document/'+id);
+  const p = r.policy || {};
+  $('#docdetail').style.display='block';
+  $('#docbody').innerHTML = `
+    <p><b>${esc(r.filename)}</b> <span class="muted">${esc(r.doc_id)}</span></p>
+    <p>${esc(r.summary||'')}</p>
+    <p class="muted" style="font-size:12px">sha256 ${esc(r.sha256)} · bucket ${esc(r.bucket)} ·
+       classified by ${esc(r.classified_by||'n/a')} · policy decision
+       <b>${esc(p.action||'allow')}</b>${p.rule?` (rule: ${esc(p.rule)})`:''}</p>
+    <p class="muted" style="font-size:12px">personal data types: ${esc(r.personal_data_types||'none')}</p>
+    <div class="row" style="align-items:flex-start;gap:22px">
+      <div style="flex:1"><h3>Technical</h3><div class="log">${
+        (r.technical||[]).map(t=>esc(t.key)+': '+esc(t.value)).join('\n')||'none'}</div></div>
+      <div style="flex:1"><h3>Entities</h3><div class="log">${
+        (r.entities||[]).map(e=>esc(e.entity_type)+'  '+esc(e.entity_value)+'  ×'+e.mentions).join('\n')||'none'}</div></div>
+    </div>`;
+  $('#docdetail').scrollIntoView({behavior:'smooth'});
+}
+
+/* ---------------------------------------------------------------- policies */
+$('#ptgo').onclick = async () => {
+  const name=$('#ptname').value.trim()||'Typed policy', text=$('#pttext').value.trim();
+  if(!text) return toast('Write a policy first.');
+  $('#ptgo').disabled=true; $('#ptgo').textContent='Compiling…';
+  const fd=new FormData(); fd.append('name',name); fd.append('text',text);
+  try{
+    const r = await api('/api/policy/text',{method:'POST',body:fd});
+    toast(r.status==='active' ? `Compiled ${r.rules.length} rule(s). Review and switch on below.`
+                              : `Rejected: ${r.note}`);
+    loadRules();
+  } finally { $('#ptgo').disabled=false; $('#ptgo').textContent='Compile to rules'; }
+};
+$('#pfgo').onclick = () => $('#pfile').click();
+$('#pfile').onchange = async () => {
+  const f=$('#pfile').files[0]; if(!f) return;
+  $('#pfname').textContent = 'compiling '+f.name+' …';
+  const fd=new FormData(); fd.append('file',f); fd.append('name',f.name);
+  const r = await api('/api/policy/upload',{method:'POST',body:fd});
+  $('#pfname').textContent = f.name;
+  toast(r.status==='active' ? `Compiled ${r.rules.length} rule(s) from ${f.name}. Review below.`
+                            : `Rejected: ${r.note}`);
+  loadRules();
+};
+
+async function loadRules(){
+  const d = await api('/api/policies');
+  const c = d.counts||{};
+  $('#rulecounts').innerHTML =
+    `<b style="color:var(--ok)">${c.enforcing||0} enforcing</b> · ${c.pending||0} pending review · ${c.total||0} total`;
+  $('#rules').innerHTML = (d.rules||[]).map(r => `
+    <div class="rule ${r.enforcing?'on':'off'}">
+      <div class="top">
+        <span class="nm">${esc(r.name)}</span>
+        <span class="badge b-${esc(r.severity)}">${esc(r.severity)}</span>
+        <code>${esc(r.action)}</code>
+        <span class="muted" style="font-size:11.5px">from ${esc(r.policy)}</span>
+        <div class="switch">
+          <span class="muted" style="font-size:11.5px">${r.enforcing?'enforcing':'not enforcing'}</span>
+          <button class="btn sm ${r.enforcing?'danger':''}" onclick="toggleRule('${r.rule_id}',${r.enforcing?'false':'true'})">
+            ${r.enforcing?'Deactivate':'Activate'}
+          </button>
+        </div>
+      </div>
+      <div class="desc">${esc(r.description)}</div>
+      <div class="when">when ${esc(JSON.stringify(r.when))}${r.redacts?` · redacts: ${esc(r.redacts)}`:''}</div>
+    </div>`).join('') ||
+    '<p class="muted">No rules yet. Write or upload a policy above and the system will propose rules.</p>';
+}
+async function toggleRule(id, active){
+  const fd=new FormData(); fd.append('active', active);
+  await api('/api/rule/'+id+'/toggle',{method:'POST',body:fd});
+  loadRules();
+}
+$('#allon').onclick  = () => bulk(true);
+$('#alloff').onclick = () => bulk(false);
+async function bulk(active){
+  const d = await api('/api/policies');
+  for(const r of (d.rules||[])){
+    const fd=new FormData(); fd.append('active', active);
+    await api('/api/rule/'+r.rule_id+'/toggle',{method:'POST',body:fd});
+  }
+  toast(active?'All rules enforcing.':'All rules deactivated.'); loadRules();
+}
+
+/* ------------------------------------------------------------ integrations */
+const MODE={direct:'#3ddc84',api:'#9ec9ff',on_premise:'#ffb020',upload:'#c3aef0'};
+async function loadInts(){
+  const d = await api('/api/integrations');
+  const s = d.summary||{};
+  const cell=(n,l)=>`<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  let h = cell(s.total||0,'systems') + cell(s.enabled||0,'enabled');
+  Object.entries(s.by_mode||{}).forEach(([k,v])=>h+=cell(v,k.replace('_',' ')));
+  $('#intstats').innerHTML=h;
+  $('#ints').innerHTML = (d.integrations||[]).map(r=>`
+    <tr>
+      <td><b>${esc(r.name)}</b></td>
+      <td class="muted">${esc(r.vendor)}</td>
+      <td>${esc(r.category)}</td>
+      <td><span class="badge" style="background:#241a33;color:${MODE[r.extraction_mode]||'#ccc'}">${esc(r.extraction_mode)}</span></td>
+      <td class="muted" style="font-size:11.5px">${esc(r.auth_type)}</td>
+      <td><code style="font-size:11px;background:#160f22;padding:2px 6px;border-radius:5px">${esc(r.graph_node||'—')}</code></td>
+      <td><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
+      <td class="right"><button class="btn sm ${r.enabled?'danger':'ghost'}"
+        onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button></td>
+    </tr>`).join('');
+}
+async function toggleInt(id,en){
+  const fd=new FormData(); fd.append('enabled',en);
+  const r=await api('/api/integration/'+id+'/toggle',{method:'POST',body:fd});
+  if(r.error) toast(r.error);
+  loadInts();
+}
+
+/* ------------------------------------------------------------------- audit */
+async function loadAudit(){
+  const d = await api('/api/audit?limit=200');
+  const i = d.integrity||{};
+  $('#chain').innerHTML = i.intact
+    ? `<div class="chain ok">✔ intact — ${i.entries} entries verified by recomputation</div>`
+    : `<div class="chain bad">✕ BROKEN at seq ${i.broken_at_seq}</div>`;
+  $('#auditlog').textContent = (d.entries||[]).map(e =>
+    `${e.seq}  ${e.ts}  ${e.actor.padEnd(9)} ${e.action.padEnd(30)} ${(e.outcome||'').padEnd(9)} ${e.detail||''}`
+  ).join('\n');
+}
+
+loadDocs(); loadStats();
+</script>
+</body>
+</html>

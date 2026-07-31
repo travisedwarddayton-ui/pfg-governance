@@ -1,0 +1,156 @@
+# PFG AI Governance, PoC
+
+A single Docker container that lets a client upload any file, classifies and
+governs it locally, and exposes the approved result to Claude over MCP.
+
+The commercial point: it **is** the data warehouse. A client with no warehouse
+qualifies, because the container ships one.
+
+```
+UI ──upload──▶ MinIO quarantine
+                  │
+                  ▼
+          LangGraph pipeline ── local vLLM, never Claude
+                  │
+                  ├─ extract (pdf, docx, pptx, xlsx, text, image, video, audio)
+                  ├─ keyframes + whisper transcript for A/V
+                  ├─ classify sensitivity + personal data types
+                  ├─ extract entities
+                  ├─ ENFORCE the client's own compiled policy rules
+                  └─ promote ──▶ MinIO governed ──▶ DuckDB views
+                                                        │
+                                              MCP server (12 tools)
+                                                        │
+                                                     Claude
+```
+
+## Run it
+
+Requires a vLLM (or any OpenAI compatible endpoint) reachable from the container.
+
+```bash
+docker compose up -d --build
+open http://localhost:8123          # UI
+```
+
+`docker-compose.yml` uses a **user defined network on purpose**: this host's ufw
+allows the model port on `br+` interfaces, and the default bridge is `docker0`,
+which does not match. Compose networks get `br-*` names and do.
+
+| Endpoint | |
+|---|---|
+| `http://localhost:8123` | UI: upload, documents, policies, integrations, audit |
+| `http://localhost:8123/mcp` | MCP, streamable HTTP |
+| `http://localhost:8123/health` | health, model status, audit chain |
+| `http://localhost:9101` | MinIO console |
+
+## The governance model
+
+**Nothing is queryable until it has been classified and has passed the client's
+own policy.** The guarantee is structural, not procedural: a file is written to
+the `pfg-quarantine` bucket on arrival and is only moved to `pfg-governed` by the
+`promote` node, which is reachable only through `classify` then `enforce_policy`.
+
+### Policy as data
+
+An admin writes or uploads a policy in plain language. A LangGraph flow compiles
+it into a constrained rule schema. **The model writes the rule, a deterministic
+engine enforces it.** No model sits in the enforcement path.
+
+Rules land **pending** and enforce nothing until a human switches them on. That
+is the oversight step, and it is AI Act Article 14 expressed as a toggle rather
+than a paragraph in a manual.
+
+Verified end to end: *"No PHI or health data of any kind may be uploaded"*
+compiles to
+
+```json
+{"action": "deny_ingest", "severity": "block",
+ "when": {"sensitivity_in": ["personal","special_category"],
+          "personal_data_types_any": ["health"]}}
+```
+
+and a medical record then reaches `DENIED by policy 'deny_phi_health_data'.
+Object deleted, text purged, audit kept.`
+
+### Query anything, of approved data only
+
+Claude gets **real SQL** via `query_corpus`, but only against the governed views
+in `views.py`. The control moved from which QUESTIONS may be asked to which DATA
+is visible. Base tables are unreachable:
+
+```
+SELECT * FROM documents   ->  refused: 'documents' is not a governed view
+DELETE FROM v_documents   ->  refused: only SELECT and WITH queries are permitted
+```
+
+`doc_access` materialises the current policy decision per document and is
+refreshed on ingest and whenever a rule is toggled, so the views always reflect
+the rules enforcing right now.
+
+### Audit
+
+Hash chained. Each entry carries the hash of its predecessor, so tampering is
+detectable by recomputation rather than merely prevented by configuration. That
+is portable across storage backends and demonstrable to an auditor.
+`governance_report()` returns the chain verification inline.
+
+## Two bugs worth knowing about
+
+**1. `guided_json` is silently ignored by current vLLM.** It returns HTTP 200
+with unconstrained output instead of erroring, so a `try/except` around it never
+falls through. The classifier produced plausible JSON with invented field names,
+the rules matched nothing, and a health record sailed through as `allow`.
+`response_format={"type":"json_schema"}` is genuinely enforced. `json_call()` now
+also verifies the required keys came back, because a silently ignored constraint
+still yields valid JSON.
+
+**2. Two model calls need one vocabulary.** The classifier emitted
+`medical_conditions`; the compiled rule said `health`; nothing matched. Both
+sides are now pinned to `config.PERSONAL_DATA_TYPES`. A controlled vocabulary is
+not tidiness here, it is the thing that makes policy as data work at all.
+
+## Layout
+
+| File | |
+|---|---|
+| `app/graph.py` | ingestion StateGraph: ingest, probe, extract, chunk, classify, entities, persist, enforce_policy, deny/hold/promote, embed |
+| `app/policy.py` | policy compilation graph + the deterministic rule engine |
+| `app/views.py` | governed views, the boundary for open SQL |
+| `app/mcp_server.py` | 12 MCP tools, six checks per call |
+| `app/media.py` | keyframes (scene detection) and whisper transcription |
+| `app/embed.py` | embeddings in DuckDB via the vss extension |
+| `app/integrations.py` | registry of every PFG system with its planned extraction node |
+| `app/extractors.py` | deterministic per format extraction |
+
+## Deliberate choices
+
+**Keyframes, not every frame.** A 10 minute clip at 25fps is 15 000 frames and
+adjacent frames carry almost no extra information. Scene detection first,
+interval sampling as fallback. Same information, roughly 1/500th of the cost.
+
+**Local model for classification, Claude only for answers.** The variable
+inference bill is what breaks a flat annual licence, and personal data gets
+classified locally and never crosses a boundary.
+
+**Per task models.** `LLM_MODEL_POLICY` and `LLM_MODEL_CLASSIFY` are separate.
+Policy compilation is rare and high stakes, so use the best model. Classification
+is every file, so use the smallest that holds the schema.
+
+**Fails closed everywhere.** Model unavailable, classification failure, or an
+unreadable file all yield `confidential` + `contains_personal_data: true`.
+
+## Known limits
+
+- Embeddings need an OpenAI compatible embeddings endpoint. `ENABLE_EMBEDDINGS=0`
+  in compose; `semantic_search` falls back to keyword and says so.
+- Whisper runs CPU `base` by default because this host's 4090 is fully committed
+  to vLLM. Set `WHISPER_DEVICE=cuda` in production and give it its own capacity.
+- No vision model on keyframes yet. Frames are extracted and stored in
+  `pfg-derived`, so captioning can be added without reprocessing sources.
+- Integrations are a registry, not connectors. Each row names the LangGraph node
+  to build.
+- **MinIO** is used because it was specified. Its community edition entered
+  maintenance mode in December 2025 (security fixes case by case) and is AGPLv3,
+  which is worth legal review before shipping inside a licensed artifact. The
+  code only uses the S3 API, so the store is swappable.
