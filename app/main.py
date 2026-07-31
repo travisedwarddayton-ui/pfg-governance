@@ -59,9 +59,13 @@ _JOBS_LOCK = threading.Lock()
 # ------------------------------------------------------------------------- pages
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    return templates.TemplateResponse("index.html", {
-        "request": request, "brands": config.BRANDS,
-        "llm_ok": llm.available(), "model": config.LLM_MODEL,
+    # Starlette's current signature is (request, name, context). The legacy
+    # (name, {"request": ...}) form makes Jinja use the context dict as the
+    # template cache key, which fails with "unhashable type: 'dict'".
+    return templates.TemplateResponse(request, "index.html", {
+        "brands": config.BRANDS,
+        "llm_ok": llm.available(),
+        "model": config.LLM_MODEL,
     })
 
 
