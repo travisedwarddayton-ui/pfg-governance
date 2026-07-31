@@ -56,6 +56,8 @@ class IngestState(TypedDict, total=False):
     entities: list[dict[str, str]]
 
     policy_decision: dict[str, Any]
+    duplicate_of: str
+    duplicate_status: str
     status: str
     error: str
     log: Annotated[list[str], lambda a, b: (a or []) + (b or [])]
@@ -72,6 +74,25 @@ def n_ingest(state: IngestState) -> IngestState:
     size = os.path.getsize(path)
     ext = os.path.splitext(state["filename"])[1].lower()
     key = f"{digest[:2]}/{digest}{ext}"
+
+    # CONTENT DEDUPLICATION. The object key is already the hash, so the store
+    # never keeps two copies. The database would, though, and a duplicate row
+    # means the file is classified twice (paid for twice), counted twice in the
+    # corpus, and returned twice to Claude. Check before doing any of that work.
+    prior = db.q("""SELECT doc_id, filename, status, uploaded_at FROM documents
+                    WHERE sha256 = ? AND status IN ('ready','held','denied')
+                    ORDER BY uploaded_at LIMIT 1""", [digest])
+    if prior:
+        p = prior[0]
+        db.audit("document.duplicate", state.get("uploaded_by", "ui"), p["doc_id"],
+                 {"sha256": digest, "rejected_filename": state["filename"],
+                  "existing_filename": p["filename"], "existing_status": p["status"]},
+                 outcome="duplicate")
+        return {"sha256": digest, "size_bytes": size, "extension": ext, "object_key": key,
+                "duplicate_of": p["doc_id"], "duplicate_status": p["status"],
+                "status": "duplicate",
+                "log": [f"DUPLICATE of {p['doc_id']} ({p['filename']}, {p['status']}). "
+                        f"Not reprocessed, not stored again."]}
 
     storage.put_file(config.BUCKET_QUARANTINE, key, path, state.get("content_type", ""))
 
@@ -93,6 +114,19 @@ def n_ingest(state: IngestState) -> IngestState:
     return {"sha256": digest, "size_bytes": size, "extension": ext,
             "object_key": key, "status": "quarantined",
             "log": [f"ingested {size} bytes to quarantine as {key}"]}
+
+
+def route_ingest(state: IngestState) -> str:
+    """A duplicate short circuits the whole pipeline: no extraction, no model
+    call, no second row. Content already refused stays refused."""
+    return "duplicate" if state.get("status") == "duplicate" else "probe"
+
+
+def n_duplicate(state: IngestState) -> IngestState:
+    prior_status = state.get("duplicate_status")
+    note = ("already refused by policy, still refused"
+            if prior_status == "denied" else f"already in the corpus as {prior_status}")
+    return {"log": [note]}
 
 
 # ------------------------------------------------------------------- node: probe
@@ -417,7 +451,10 @@ def build_graph():
     g.add_node("embed", n_embed)
 
     g.add_edge(START, "ingest")
-    g.add_edge("ingest", "probe")
+    g.add_node("duplicate", n_duplicate)
+    g.add_conditional_edges("ingest", route_ingest,
+                            {"duplicate": "duplicate", "probe": "probe"})
+    g.add_edge("duplicate", END)
     g.add_conditional_edges("probe", route_modality,
                             {"extract_document": "extract_document",
                              "extract_tabular": "extract_tabular",
@@ -463,6 +500,7 @@ def run_ingest(filename: str, content_type: str, tmp_path: str,
         except OSError:
             pass
     return {"doc_id": doc_id, "status": final.get("status", "unknown"),
+            "duplicate_of": final.get("duplicate_of"),
             "modality": final.get("modality"),
             "classification": final.get("classification"),
             "log": final.get("log", [])}

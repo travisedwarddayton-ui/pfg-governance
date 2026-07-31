@@ -159,8 +159,6 @@ tbody tr:hover td{background:var(--panel-2)}
     <button data-tab="audit">Audit</button>
   </nav>
   <div class="spacer"></div>
-  <span class="pill">classifier: {{ model }}</span>
-  <span class="pill {{ 'on' if llm_ok else 'off' }}">{{ 'local model online' if llm_ok else 'local model offline' }}</span>
 </header>
 
 <main>
@@ -327,14 +325,16 @@ function poll(id, name){
       clearInterval(iv);
       (j.log||[]).forEach(l => plog('   · '+l));
       const c = j.classification || {};
-      const verdict = j.status === 'denied' ? '⛔ DENIED BY POLICY'
-                    : j.status === 'held'   ? '⏸ HELD IN QUARANTINE'
-                    : j.status === 'ready'  ? '✔ GOVERNED, queryable'
+      const verdict = j.status === 'denied'    ? '⛔ DENIED BY POLICY'
+                    : j.status === 'held'      ? '⏸ HELD IN QUARANTINE'
+                    : j.status === 'duplicate' ? '⧉ DUPLICATE, not reprocessed'
+                    : j.status === 'ready'     ? '✔ GOVERNED, queryable'
                     : '⚠ '+j.status;
       plog(`  ${verdict}  ${c.sensitivity?('· '+c.sensitivity+' · '+(c.business_category||'')):''}`);
       plog('');
       loadDocs(); loadStats();
       if(j.status==='denied') toast(`${name} was denied by an active policy rule and deleted.`);
+      if(j.status==='duplicate') toast(`${name} is already in the corpus. Not reprocessed.`);
     } else if(j.state === 'error'){
       clearInterval(iv); plog(`  ✕ ${j.error}`); plog('');
     }

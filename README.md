@@ -154,6 +154,27 @@ DELETE FROM v_documents   ->  refused: only SELECT and WITH queries are permitte
 refreshed on ingest and whenever a rule is toggled, so the views always reflect
 the rules enforcing right now.
 
+### Content deduplication
+
+The object key **is** the SHA-256, so the store never holds two copies. That is not
+enough on its own: without a check the database still gains a second row, the file
+is classified twice (paid for twice), counted twice in the corpus, and returned
+twice to Claude. `ingest` therefore hashes first and looks for an existing copy
+before doing any work.
+
+A re-upload short circuits the entire pipeline: no extraction, no model call, no
+second row. The governance case is the one that matters, and it is verified:
+
+```
+medical.txt  ->  DUPLICATE of 6590e251... (medical.txt, denied). Not reprocessed.
+                 already refused by policy, still refused
+```
+
+Content that policy already refused stays refused **without** being re-read by a
+model, and the re-attempt is written to the audit log with both filenames and the
+hash. Only `ready`, `held` and `denied` count as prior copies, so a `failed`
+ingest can be retried.
+
 ### Audit
 
 Hash chained. Each entry carries the hash of its predecessor, so tampering is
