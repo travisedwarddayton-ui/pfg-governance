@@ -6,123 +6,162 @@
 <title>PFG AI Governance</title>
 <style>
 :root{
-  --pf-purple:#582C83; --pf-purple-2:#3F1E5F; --pf-yellow:#FCE300;
-  --ink:#14101c; --panel:#1c1528; --panel-2:#241a33; --line:#3a2c4f;
-  --muted:#a394bb; --text:#f3eefb; --ok:#3ddc84; --warn:#ffb020; --bad:#ff5470;
-  --sans:"Inter","Helvetica Neue",Arial,sans-serif;
+  /* PF purple carries the brand; a brighter violet carries interaction. */
+  --brand:#582C83; --brand-soft:#F1EAF8;
+  --accent:#4C2FE0; --accent-hi:#3A1FC0; --accent-soft:#EEEBFD;
+  --bg:#ECECEF; --panel:#FFFFFF; --panel-2:#F7F7FA;
+  --line:#E2E2E9; --line-2:#EDEDF2;
+  --ink:#15151C; --ink-2:#3A3A48; --muted:#6B6B7B;
+  --ok:#137A45; --ok-bg:#E6F6EC;
+  --warn:#8A5A08; --warn-bg:#FDF3E0;
+  --bad:#A8143C; --bad-bg:#FCE9ED;
+  --sans:"Inter","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --shadow:0 1px 2px rgba(20,20,40,.05), 0 1px 3px rgba(20,20,40,.04);
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);font-size:14px}
-a{color:var(--pf-yellow)}
-header{background:linear-gradient(120deg,var(--pf-purple) 0%,var(--pf-purple-2) 100%);
-  padding:16px 26px;display:flex;align-items:center;gap:18px;border-bottom:3px solid var(--pf-yellow)}
-header .logo{width:40px;height:40px;border-radius:9px;background:var(--pf-yellow);color:var(--pf-purple);
-  display:grid;place-items:center;font-weight:900;font-size:19px;letter-spacing:-1px}
-header h1{margin:0;font-size:18px;font-weight:800;letter-spacing:.3px}
-header .sub{margin:2px 0 0;font-size:11.5px;color:#e4d8f5;letter-spacing:.16em;text-transform:uppercase}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+
+/* ------------------------------------------------------------------ top bar */
+header{background:#fff;border-bottom:1px solid var(--line);padding:0 26px;height:64px;
+  display:flex;align-items:center;gap:26px;position:sticky;top:0;z-index:30}
+header .brand{display:flex;align-items:center;gap:11px;flex-shrink:0}
+header .logo{width:38px;height:38px;border-radius:9px;background:var(--brand);color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:15px;letter-spacing:.5px}
+header h1{margin:0;font-size:16.5px;font-weight:800;letter-spacing:.4px;color:var(--ink);
+  text-transform:uppercase}
+header .sub{margin:1px 0 0;font-size:11px;color:var(--muted);font-weight:500}
 header .spacer{flex:1}
-.pill{font-size:11px;padding:5px 11px;border-radius:999px;background:#ffffff1f;border:1px solid #ffffff33}
-.pill.on{background:var(--ok);color:#052; border-color:transparent;font-weight:700}
-.pill.off{background:var(--bad);color:#3b0010;border-color:transparent;font-weight:700}
+.pill{font-size:11.5px;padding:5px 12px;border-radius:999px;background:var(--panel-2);
+  border:1px solid var(--line);color:var(--muted);font-weight:600;white-space:nowrap}
+.pill.on{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.off{background:var(--bad-bg);color:var(--bad);border-color:transparent}
 
-nav{display:flex;gap:2px;background:var(--panel);padding:0 18px;border-bottom:1px solid var(--line);
-  position:sticky;top:0;z-index:20}
-nav button{background:none;border:none;color:var(--muted);padding:13px 18px;font-size:13px;
-  font-weight:600;cursor:pointer;border-bottom:3px solid transparent;font-family:inherit}
-nav button:hover{color:var(--text)}
-nav button.active{color:var(--pf-yellow);border-bottom-color:var(--pf-yellow)}
-main{padding:22px 26px;max-width:1400px}
+nav{display:flex;gap:4px;align-items:center}
+nav button{background:none;border:none;color:var(--ink-2);padding:8px 14px;font-size:13.5px;
+  font-weight:600;cursor:pointer;font-family:inherit;border-radius:8px;white-space:nowrap}
+nav button:hover{background:var(--panel-2);color:var(--ink)}
+nav button.active{color:var(--accent);background:var(--accent-soft)}
+
+main{padding:26px;max-width:1400px;margin:0 auto}
 section{display:none} section.active{display:block}
-h2{font-size:16px;margin:0 0 4px} .lede{color:var(--muted);margin:0 0 16px;font-size:13px}
+h2{font-size:19px;margin:0 0 4px;font-weight:750;letter-spacing:-.2px}
+.lede{color:var(--muted);margin:0 0 18px;font-size:13.5px;line-height:1.5}
 
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
-.card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.14em;color:var(--pf-yellow)}
+/* -------------------------------------------------------------------- cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;
+  margin-bottom:16px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:.13em;
+  color:var(--muted);font-weight:750}
 
-#drop{border:2px dashed #5b4580;border-radius:14px;padding:44px 20px;text-align:center;
+#drop{border:2px dashed #CFCFDB;border-radius:12px;padding:46px 20px;text-align:center;
   background:var(--panel-2);cursor:pointer;transition:.15s}
-#drop:hover,#drop.over{border-color:var(--pf-yellow);background:#2c2040}
-#drop .big{font-size:17px;font-weight:700;margin-bottom:6px}
+#drop:hover,#drop.over{border-color:var(--accent);background:var(--accent-soft)}
+#drop .big{font-size:16px;font-weight:700;margin-bottom:6px;color:var(--ink)}
 #drop .small{color:var(--muted);font-size:12.5px}
 
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-label.fld{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--muted);
-  text-transform:uppercase;letter-spacing:.1em}
-select,input[type=text],textarea{background:var(--panel-2);border:1px solid var(--line);color:var(--text);
-  border-radius:8px;padding:9px 11px;font-family:inherit;font-size:13px}
-textarea{width:100%;min-height:120px;resize:vertical}
-button.btn{background:var(--pf-yellow);color:#241a33;border:none;border-radius:8px;padding:10px 17px;
-  font-weight:800;cursor:pointer;font-family:inherit;font-size:13px}
-button.btn:hover{filter:brightness(1.08)}
-button.btn.ghost{background:transparent;color:var(--pf-yellow);border:1px solid var(--pf-yellow)}
-button.btn.sm{padding:6px 11px;font-size:12px}
+label.fld{display:flex;flex-direction:column;gap:5px;font-size:10.5px;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+select,input[type=text],input[type=password],textarea{background:#fff;border:1px solid var(--line);
+  color:var(--ink);border-radius:9px;padding:10px 12px;font-family:inherit;font-size:13.5px}
+select:focus,input:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+textarea{width:100%;min-height:120px;resize:vertical;line-height:1.5}
+
+button.btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:10px 18px;
+  font-weight:700;cursor:pointer;font-family:inherit;font-size:13.5px}
+button.btn:hover{background:var(--accent-hi)}
+button.btn.ghost{background:#fff;color:var(--accent);border:1px solid #CFC7F5}
+button.btn.ghost:hover{background:var(--accent-soft)}
+button.btn.sm{padding:6px 12px;font-size:12.5px;border-radius:8px}
 button.btn.danger{background:var(--bad);color:#fff}
+button.btn.danger:hover{filter:brightness(.92)}
 
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-th{text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;
-  padding:0 10px 8px 0;border-bottom:1px solid var(--line)}
-td{padding:9px 10px 9px 0;border-bottom:1px solid #2a2038;vertical-align:top}
-tr:hover td{background:#241a3350}
+/* ------------------------------------------------------------------- tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;
+  letter-spacing:.1em;font-weight:750;padding:0 12px 10px 0;border-bottom:1px solid var(--line)}
+td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line-2);vertical-align:middle;
+  color:var(--ink-2)}
+td b{color:var(--ink);font-weight:650}
+tbody tr:hover td{background:var(--panel-2)}
 
-.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:10.5px;font-weight:800;
-  letter-spacing:.04em;text-transform:uppercase}
-.b-public{background:#2a4d3a;color:#8ef0b4}
-.b-internal{background:#2b3a52;color:#9ec9ff}
-.b-confidential{background:#54401a;color:#ffd482}
-.b-personal{background:#5a2233;color:#ff9db4}
-.b-special_category{background:#6b1220;color:#ff8098}
-.b-ready{background:#204a33;color:#7cf0ae}
-.b-held{background:#5a4416;color:#ffd071}
-.b-denied{background:#5e1524;color:#ff8fa6}
-.b-failed{background:#4a2020;color:#ff9b9b}
-.b-processing,.b-quarantined{background:#33284a;color:#c3aef0}
-.b-block{background:#5e1524;color:#ff8fa6}
-.b-warn{background:#54401a;color:#ffd482}
+.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:10.5px;font-weight:750;
+  letter-spacing:.03em;text-transform:uppercase}
+.b-public{background:var(--ok-bg);color:var(--ok)}
+.b-internal{background:#E9EEFB;color:#2A4FA8}
+.b-confidential{background:var(--warn-bg);color:var(--warn)}
+.b-personal{background:var(--bad-bg);color:var(--bad)}
+.b-special_category{background:#F7DCE4;color:#8A0F30}
+.b-ready{background:var(--ok-bg);color:var(--ok)}
+.b-held{background:var(--warn-bg);color:var(--warn)}
+.b-denied{background:var(--bad-bg);color:var(--bad)}
+.b-failed{background:#FBE7E7;color:#9B2020}
+.b-processing,.b-quarantined{background:var(--accent-soft);color:var(--accent)}
+.b-block{background:var(--bad-bg);color:var(--bad)}
+.b-warn{background:var(--warn-bg);color:var(--warn)}
+.b-mode-direct{background:var(--ok-bg);color:var(--ok)}
+.b-mode-api{background:#E9EEFB;color:#2A4FA8}
+.b-mode-on_premise{background:var(--warn-bg);color:var(--warn)}
+.b-mode-upload{background:var(--accent-soft);color:var(--accent)}
 
+/* --------------------------------------------------------------------- stat */
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.stat div{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
-.stat .n{font-size:25px;font-weight:800;color:var(--pf-yellow);line-height:1}
-.stat .l{font-size:11px;color:var(--muted);margin-top:5px;text-transform:uppercase;letter-spacing:.08em}
+.stat > div{background:#fff;border:1px solid var(--line);border-radius:11px;padding:15px 17px}
+.stat .n{font-size:27px;font-weight:800;color:var(--accent);line-height:1;letter-spacing:-.5px}
+.stat .l{font-size:11px;color:var(--muted);margin-top:6px;text-transform:uppercase;
+  letter-spacing:.08em;font-weight:650}
 
-.rule{border:1px solid var(--line);border-radius:11px;padding:14px 16px;margin-bottom:11px;background:var(--panel-2)}
-.rule.on{border-left:4px solid var(--ok)}
-.rule.off{border-left:4px solid #55446e;opacity:.75}
+/* -------------------------------------------------------------------- rules */
+.rule{border:1px solid var(--line);border-radius:11px;padding:16px 18px;margin-bottom:11px;
+  background:#fff;box-shadow:var(--shadow)}
+.rule.on{border-left:4px solid var(--accent)}
+.rule.off{border-left:4px solid #D6D6E0;background:var(--panel-2)}
 .rule .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.rule .nm{font-weight:800;font-size:13.5px}
-.rule .desc{color:var(--muted);margin:7px 0;font-size:12.5px;line-height:1.5}
-.rule code{background:#160f22;padding:2px 6px;border-radius:5px;font-size:11.5px;color:#d9c6ff}
-.rule .when{font-size:11.5px;color:#bda9dd;margin-top:6px}
-.switch{margin-left:auto;display:flex;align-items:center;gap:8px}
+.rule .nm{font-weight:750;font-size:14px;color:var(--ink)}
+.rule .desc{color:var(--ink-2);margin:8px 0;font-size:13px;line-height:1.55}
+.rule code,code{background:var(--panel-2);border:1px solid var(--line);padding:2px 7px;
+  border-radius:6px;font-size:11.5px;color:var(--accent);font-family:ui-monospace,Menlo,monospace}
+.rule .when{font-size:11.5px;color:var(--muted);margin-top:8px;font-family:ui-monospace,Menlo,monospace}
+.switch{margin-left:auto;display:flex;align-items:center;gap:10px}
 
-.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:#120d1c;
-  border:1px solid var(--line);border-radius:9px;padding:12px;max-height:340px;overflow:auto;white-space:pre-wrap}
+.log{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:var(--panel-2);
+  border:1px solid var(--line);border-radius:9px;padding:13px;max-height:340px;overflow:auto;
+  white-space:pre-wrap;color:var(--ink-2);line-height:1.6}
 .muted{color:var(--muted)}
 .right{text-align:right}
-.chain{padding:9px 13px;border-radius:9px;font-size:12.5px;font-weight:700}
-.chain.ok{background:#12351f;color:#7cf0ae} .chain.bad{background:#3d0f1a;color:#ff8fa6}
-#toast{position:fixed;right:20px;bottom:20px;background:var(--pf-purple);border:1px solid var(--pf-yellow);
-  color:#fff;padding:12px 17px;border-radius:10px;display:none;z-index:99;max-width:380px;font-size:13px}
+.chain{padding:11px 14px;border-radius:9px;font-size:13px;font-weight:700}
+.chain.ok{background:var(--ok-bg);color:var(--ok)}
+.chain.bad{background:var(--bad-bg);color:var(--bad)}
+#toast{position:fixed;right:22px;bottom:22px;background:#fff;border:1px solid var(--line);
+  border-left:4px solid var(--accent);color:var(--ink);padding:14px 18px;border-radius:10px;
+  display:none;z-index:99;max-width:390px;font-size:13.5px;box-shadow:0 8px 24px rgba(20,20,40,.12)}
+.tag{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);
+  font-weight:750;display:block;margin-top:3px}
 </style>
 </head>
 <body>
 
 <header>
-  <div class="logo">PF</div>
-  <div>
-    <h1>Planet Fitness Group</h1>
-    <p class="sub">AI Governance Layer</p>
+  <div class="brand">
+    <div class="logo">PF</div>
+    <div>
+      <h1>Planet Fitness</h1>
+      <p class="sub">AI Governance Layer</p>
+    </div>
   </div>
+  <nav>
+    <button class="active" data-tab="upload">Upload</button>
+    <button data-tab="documents">Documents</button>
+    <button data-tab="policies">Policies &amp; Rules</button>
+    <button data-tab="integrations">Integrations</button>
+    <button data-tab="audit">Audit</button>
+  </nav>
   <div class="spacer"></div>
   <span class="pill">classifier: {{ model }}</span>
-  <span class="pill {{ 'on' if llm_ok else 'off' }}">{{ 'local model online' if llm_ok else 'local model offline — failing closed' }}</span>
+  <span class="pill {{ 'on' if llm_ok else 'off' }}">{{ 'local model online' if llm_ok else 'local model offline' }}</span>
 </header>
-
-<nav>
-  <button class="active" data-tab="upload">Upload</button>
-  <button data-tab="documents">Documents</button>
-  <button data-tab="policies">Policies &amp; Rules</button>
-  <button data-tab="integrations">Integrations</button>
-  <button data-tab="audit">Audit</button>
-</nav>
 
 <main>
 
@@ -234,6 +273,20 @@ function toast(m, ms=4200){ const t=$('#toast'); t.textContent=m; t.style.displa
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function bytes(n){ if(!n) return '0 B'; const u=['B','KB','MB','GB','TB']; let i=0,x=Number(n);
   while(x>=1024 && i<u.length-1){x/=1024;i++;} return x.toFixed(i?1:0)+' '+u[i]; }
+
+function showTab(name){
+  const b = document.querySelector(`nav button[data-tab="${name}"]`);
+  if(!b) return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('section').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); $('#'+name).classList.add('active');
+  if(location.hash.slice(1)!==name) history.replaceState(null,'','#'+name);
+  if(name==='documents'){ loadDocs(); loadStats(); }
+  if(name==='policies') loadRules();
+  if(name==='integrations') loadInts();
+  if(name==='audit') loadAudit();
+}
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
@@ -398,7 +451,7 @@ async function bulk(active){
 }
 
 /* ------------------------------------------------------------ integrations */
-const MODE={direct:'#3ddc84',api:'#9ec9ff',on_premise:'#ffb020',upload:'#c3aef0'};
+
 async function loadInts(){
   const d = await api('/api/integrations');
   const s = d.summary||{};
@@ -411,9 +464,9 @@ async function loadInts(){
       <td><b>${esc(r.name)}</b></td>
       <td class="muted">${esc(r.vendor)}</td>
       <td>${esc(r.category)}</td>
-      <td><span class="badge" style="background:#241a33;color:${MODE[r.extraction_mode]||'#ccc'}">${esc(r.extraction_mode)}</span></td>
+      <td><span class="badge b-mode-${esc(r.extraction_mode)}">${esc(r.extraction_mode).replace('_',' ')}</span></td>
       <td class="muted" style="font-size:11.5px">${esc(r.auth_type)}</td>
-      <td><code style="font-size:11px;background:#160f22;padding:2px 6px;border-radius:5px">${esc(r.graph_node||'—')}</code></td>
+      <td><code>${esc(r.graph_node||'—')}</code></td>
       <td><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
       <td class="right"><button class="btn sm ${r.enabled?'danger':'ghost'}"
         onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button></td>
@@ -439,6 +492,7 @@ async function loadAudit(){
 }
 
 loadDocs(); loadStats();
+if(location.hash.length>1) showTab(location.hash.slice(1));
 </script>
 </body>
 </html>
