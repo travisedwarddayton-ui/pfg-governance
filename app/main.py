@@ -29,7 +29,7 @@ templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
 # lifespan. A sub-app mounted into FastAPI does NOT get its lifespan run, which
 # fails at handshake with "Task group is not initialized". So we build it here
 # and drive its lifespan from the parent.
-MCP_APP = mcp.streamable_http_app(streamable_http_path="/")
+MCP_APP = mcp.streamable_http_app(streamable_http_path="/mcp")
 
 
 @asynccontextmanager
@@ -55,6 +55,20 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="PFG AI Governance", version="0.1.0", lifespan=lifespan)
+from fastapi.middleware.cors import CORSMiddleware
+
+# claude.ai runs in a browser. Without CORS the preflight fails and the connector
+# reports "Couldn't connect to the server" long before OAuth is ever reached.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"https://(claude\.ai|claude\.com|.*\.claude\.ai|.*\.anthropic\.com)",
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+    expose_headers=["Mcp-Session-Id", "WWW-Authenticate", "MCP-Protocol-Version"],
+    max_age=86400,
+)
+
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
 # Single worker: DuckDB is single writer and the GPU is a shared resource, so
@@ -289,10 +303,20 @@ def oauth_authorize_form(request: Request):
         raise HTTPException(400, "redirect_uri not registered for this client")
     if q.get("code_challenge_method") != "S256" or not q.get("code_challenge"):
         raise HTTPException(400, "PKCE with S256 is required")
+    if config.OAUTH_AUTO_APPROVE:
+        code = oauth.issue_code(q["client_id"], q.get("redirect_uri", ""),
+                                q.get("code_challenge", ""),
+                                q.get("resource") or oauth.resource_uri(request),
+                                q.get("scope") or oauth.SCOPE)
+        db.audit("oauth.authorize", "oauth", None,
+                 {"client_id": q.get("client_id"), "auto_approved": True})
+        return RedirectResponse(
+            oauth.redirect_with_code(q.get("redirect_uri", ""), code, q.get("state")),
+            status_code=302)
     keep = {k: q.get(k, "") for k in
             ("client_id", "redirect_uri", "code_challenge",
              "code_challenge_method", "state", "scope", "resource")}
-    return oauth.approval_page(keep, client["client_name"])
+    return HTMLResponse(oauth.approval_page(keep, client["client_name"]))
 
 
 @app.post("/oauth/authorize")
@@ -368,7 +392,16 @@ class _McpAuth:
         self.inner = inner
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not config.OAUTH_REQUIRED:
+        path = scope.get("path", "")
+        # Accept /mcp and /mcp/ identically. Mounting at /mcp made Starlette 307
+        # one to the other, and a connector that does not follow the redirect
+        # simply reports that it could not connect.
+        if path == "/mcp/":
+            scope = dict(scope, path="/mcp", raw_path=b"/mcp")
+            path = "/mcp"
+        # Only /mcp is protected; anything else falls through to a 404.
+        if scope["type"] != "http" or not path.startswith("/mcp") \
+                or scope.get("method") == "OPTIONS" or not config.OAUTH_REQUIRED:
             return await self.inner(scope, receive, send)
         headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
         proto = headers.get("x-forwarded-proto", "https")
@@ -389,7 +422,9 @@ class _McpAuth:
         await send({"type": "http.response.body", "body": body})
 
 
-app.mount("/mcp", _McpAuth(MCP_APP))
+# Mounted at root and registered LAST, so every explicit route above wins and
+# /mcp reaches the MCP app directly with no redirect.
+app.mount("/", _McpAuth(MCP_APP))
 
 
 @app.exception_handler(Exception)

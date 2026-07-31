@@ -102,3 +102,7 @@ EMBED_MAX_CHARS = int(os.getenv("EMBED_MAX_CHARS", "4000"))
 # Set to 0 only for local development. With it on, /mcp requires a bearer token
 # issued by this server, which is also what makes the public hostname safe.
 OAUTH_REQUIRED = os.getenv("OAUTH_REQUIRED", "1") == "1"
+# Auto approve the authorisation step. The client still has to be registered and
+# still gets a real, audience bound, expiring token, but there is no human
+# approval page. Set to 0 to reinstate the passphrase gate.
+OAUTH_AUTO_APPROVE = os.getenv("OAUTH_AUTO_APPROVE", "1") == "1"
