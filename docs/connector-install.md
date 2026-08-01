@@ -1,0 +1,132 @@
+# Installing the connector from a button: what it would take
+
+A decision record. The question asked was *"what are the steps to add the
+connection automatically via a button"*, and the answer is worth writing down
+because the reasoning matters more than the conclusion.
+
+## The requirement, decomposed
+
+For a button in our app to place a connector into somebody's claude.ai account,
+**all five** of these must hold. This is not a checklist of nice things; each one
+is load bearing, and any single failure means the button cannot exist.
+
+| | Requirement | Reality |
+|---|---|---|
+| **R1** | A programmatic surface exists on the target: an API, or a URL scheme that carries the payload | **Fails.** No connector write API. No documented parameter on the add dialog |
+| **R2** | We can act on the user's behalf against that surface | **Fails.** There is no "sign in with Claude". Anthropic is not an identity provider for third party apps |
+| **R3** | A permission scope exists covering "create a connector" | **Fails.** The Admin API covers organisations, workspaces, members, keys, usage and cost. No connector endpoints |
+| **R4** | The organisation's policy permits it | Holds, but see below. On Enterprise, connectors are deliberately administrator controlled |
+| **R5** | It fails safe when any of the above is unavailable | Ours. Already satisfied |
+
+**Two independent failures, R1 and R2, both owned by Anthropic.** No amount of
+effort on our side closes either. The button, as literally specified, is not
+buildable against claude.ai on the web at any level of investment.
+
+Everything below follows from taking that seriously rather than working around it.
+
+## R4 is not an obstacle, it is the answer
+
+The interesting failure is the one that is not a failure. Connectors on Team and
+Enterprise are administrator controlled **on purpose**: an Owner adds one under
+Admin settings and it appears in every member's list. That is not friction in the
+way of per user installation. It is a statement that per user installation is not
+the intended model at all.
+
+Which reframes the goal. The verb we want is not *install it into their account*.
+It is **make it already be there when they log in**. That verb is reachable, and
+half of it is ours to build.
+
+For PFG that is already the difference between seventy actions and one.
+
+## What we should not build
+
+Stated so it is not rediscovered later as a clever idea.
+
+* **Driving the user's claude.ai session with their credentials.** It requires a
+  client to hand their Claude login to the governance product they bought to
+  avoid exactly that. It breaks on their Azure AD SSO and MFA anyway. It is a
+  scrape of an SPA that changes weekly. And it saves one keystroke.
+* **A browser extension that injects into claude.ai.** Technically works, same
+  objection at a lower volume, plus an enterprise deployment problem.
+* **Anthropic's Claude Code OAuth client ID.** People do extract and reuse it.
+  It is unauthorised and it would be fatal in a licensed product.
+
+## The steps
+
+### Phase 1, ours, no external dependency
+
+Implement [Enterprise-Managed Authorization](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization)
+(`io.modelcontextprotocol/enterprise-managed-authorization`). The client obtains
+an ID-JAG from the enterprise IdP and exchanges it with us for an access token.
+The user is **never redirected to our authorisation endpoint**.
+
+1. **Accept the grant.** `urn:ietf:params:oauth:grant-type:jwt-bearer` at
+   `/oauth/token`, taking the ID-JAG in `assertion`.
+2. **Trust configuration.** Per IdP: issuer, JWKS URI, permitted audiences, clock
+   skew. Cache the JWKS and handle key rotation.
+3. **Validate the assertion.** Signature against the IdP JWKS; `iss` is a
+   configured issuer; `aud` is our resource URI; `exp` and `nbf`; and a `jti`
+   replay guard. The ledger already gives us a transactional place to record
+   spent `jti` values, which is exactly the read modify write that needs
+   serialising.
+4. **Map claims to our Actor.** `sub` is the primary stable identifier, so it
+   becomes `actor_id`. `email` becomes the label and the account linking fallback
+   for identities that predate EMA, as the spec directs. Group or scope claims
+   become `scope`.
+5. **Declare the extension** in the authorisation metadata so a client knows to
+   use the enterprise flow rather than the interactive one.
+6. **Publish a resource descriptor** so an enterprise admin console can configure
+   policy against this server.
+7. **Tests, all of them refusals as well as the happy path.** Valid ID-JAG issues
+   a token; wrong audience refused; expired refused; replayed `jti` refused;
+   unknown issuer refused. Every refusal in the chain with its reason.
+
+Tractable, because the hard parts exist: an OAuth 2.1 server, audience binding
+already enforced per request, and a ledger that carries identity per call.
+
+**Why this is worth doing before anyone asks for it.** The assertion carries a
+named person and their groups. `actor_id` stops being `console` and becomes an
+employee; `scope` stops defaulting to `Group` and becomes the directorate. Those
+are the *contrôle d'accès nominatif* and *cloisonnement* clauses of article 9,
+currently satisfied with an honest placeholder and a default.
+
+### Phase 2, ours, needs a test IdP
+
+8. Stand up a free Okta developer tenant, configure it as the trusted issuer, and
+   run the flow end to end. **We can prove EMA works without PFG and without
+   waiting for Entra.** Do not claim the capability until this passes.
+
+### Phase 3, blocked on Anthropic
+
+9. **Client side EMA support for Microsoft Entra.** The specification is IdP
+   agnostic and names Azure AD explicitly; the Okta only limitation is Claude's
+   client support at launch. PFG runs a Microsoft estate, so this is the gate.
+   Ask for the timeline rather than guess at it.
+10. **Ask for a parameter on the add dialog.** A single query parameter carrying
+    the server URL would turn the button we already have into a true one click
+    for every user not covered by EMA. It is the cheapest possible change on
+    their side and we are certainly not the only ones who want it.
+
+### Phase 4, blocked on PFG
+
+11. Their DSI registers the connector in Entra and scopes it to directorate
+    groups. At that point a new starter has the governed corpus on day one and an
+    leaver loses it at deprovisioning, both without anyone touching this app.
+
+### Worth doing now, cheap
+
+12. **Test whether the dialog already honours an undocumented parameter.** Twenty
+    minutes with a logged in browser. If one works the button becomes one click
+    today; if none do we lose nothing, because the address is already on the
+    clipboard. This is an experiment with a recorded result, not a guess shipped
+    as a feature.
+
+## Sequencing
+
+Phase 1 has no dependencies and should start regardless of the answer to phase 3,
+because it is the only route to real nominative identity and that obligation is
+already signed. Phase 2 proves it. Phase 3 is a conversation, not work. Phase 4 is
+a morning of their DSI's time once phase 3 lands.
+
+Until then, the honest state is the one the Integrations panel already shows: one
+paste by an administrator, once, covering everyone.

@@ -613,6 +613,7 @@ not tidiness here, it is the thing that makes policy as data work at all.
 | `app/integrations.py` | registry of every PFG system with its planned extraction node |
 | `app/extractors.py` | deterministic per format extraction |
 | `app/ledger.py` | SQLite, WAL, the system of record: chain, exclusions, object outbox, erasures |
+| `docs/connector-install.md` | why a one button install cannot be built against claude.ai today, and the sequenced steps that get there |
 | `tests/` | the suites actually run before each claim above was written. See `tests/README.md` |
 
 ## Deliberate choices
