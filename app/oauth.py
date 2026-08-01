@@ -261,6 +261,36 @@ def check_token(token: str, server_resource: str) -> tuple[bool, int, str]:
     return True, 200, ""
 
 
+def issue_agent_token(label: str, resource: str, ttl_days: int = 90) -> dict[str, Any]:
+    """Mint a bearer token an agent can install non interactively.
+
+    Claude Code accepts `--header "Authorization: Bearer <token>"` at add time
+    for servers that authenticate with a fixed credential instead of OAuth. That
+    removes the browser sign in entirely, which is what makes an unattended
+    install possible at all.
+
+    It is a real credential, so it is minted deliberately rather than lying
+    around: it gets its own named client so the audit chain can tell an agent
+    install apart from a person, it carries an explicit expiry, and it is
+    revocable like any other token. No refresh token is issued: an unattended
+    credential that can renew itself indefinitely is a worse thing to lose.
+    """
+    ensure_schema()
+    cid = "c_agent_" + secrets.token_urlsafe(12)
+    db.execute("INSERT INTO oauth_clients VALUES (?,?,?,?,now())",
+               [cid, secrets.token_urlsafe(32), label[:200], ""])
+    at = "at_" + secrets.token_urlsafe(32)
+    expires = int(time.time()) + ttl_days * 86400
+    db.execute("INSERT INTO oauth_tokens VALUES (?,?,?,?,?,?,?)",
+               [at, "access", cid, resource, SCOPE, expires, False])
+    db.audit("oauth.agent_token_issued", "admin", None,
+             {"client_id": cid, "label": label, "resource": resource,
+              "ttl_days": ttl_days, "refresh_token": False},
+             outcome="issued")
+    return {"token": at, "client_id": cid, "label": label,
+            "expires_at": expires, "ttl_days": ttl_days}
+
+
 def token_client(token: str) -> dict[str, Any]:
     """Which registered client this token belongs to.
 

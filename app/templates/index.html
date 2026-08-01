@@ -1144,11 +1144,24 @@ async function loadClaude(){
         ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something.')}
       </div>
     </details>
-    <details class="cmore"><summary>Claude Code instead</summary>
-      <div class="urlbox" style="margin-top:10px">
+    <details class="cmore"><summary>Claude Code, or install it with an agent</summary>
+      <div class="cb" style="margin:10px 0 8px">Interactive. Adds the server, then
+        <code>/mcp</code> in a session runs the browser sign in.</div>
+      <div class="urlbox">
         <code>${esc(c.cli)}</code>
         <button class="btn sm ghost" onclick="copy('${c.cli.replace(/'/g,"\\'")}','Command')">Copy</button>
-      </div></details>
+      </div>
+      <div class="cb" style="margin:16px 0 8px"><b style="color:var(--ink)">Unattended.</b>
+        Claude Code takes a fixed credential at add time instead of a browser sign in,
+        so this one line installs and authenticates in a single step with no human in
+        the loop. That makes it the one path an agent or a deployment script can run
+        end to end.</div>
+      <div class="row">
+        <button class="btn sm" onclick="agentToken()">Generate install command</button>
+        <span class="cb">Issues a revocable 90 day token, named separately in the record.</span>
+      </div>
+      <div id="agenttok"></div>
+    </details>
     ${c.clients.length ? `<div class="cclients">Registered: ` + c.clients.map(x =>
         `<span class="badge ${x.live_tokens?'b-ready':'b-quarantined'}">${esc(x.client_name)}${
           x.registrations>1?' &times;'+x.registrations:''}${x.live_tokens?'':' (no live token)'}</span>`
@@ -1196,6 +1209,31 @@ async function startConnect(){
     await loadClaude();
     if(claudeState && claudeState.connected){ watchClaude(true); toast('Claude connected.'); }
   }, 2000);
+}
+
+async function agentToken(){
+  const fd = new FormData();
+  fd.append('label', 'Agent install'); fd.append('ttl_days', '90');
+  const r = await api('/api/connect/agent-token', {method:'POST', body:fd});
+  const exp = new Date(r.expires_at*1000).toISOString().slice(0,10);
+  $('#agenttok').innerHTML = `
+    <div class="urlbox" style="margin-top:10px">
+      <code style="font-size:11.5px">${esc(r.command)}</code>
+      <button class="btn sm" onclick='copy(${JSON.stringify(r.command)},"Command")'>Copy</button>
+    </div>
+    <div class="cstat warn" style="margin-top:10px">
+      This line contains a credential. It expires ${exp} and can be revoked here at any
+      time, but it will sit in shell history and in whatever ran it, so treat it like a
+      password. Every call it makes is attributed to <b>${esc(r.label)}</b> in the record,
+      separately from a person.</div>
+    <details style="margin-top:10px"><summary class="cb" style="cursor:pointer">
+      Or commit it as <code>.mcp.json</code></summary>
+      <div class="urlbox" style="margin-top:8px"><code style="font-size:11.5px;white-space:pre-wrap"
+        >${esc(JSON.stringify(r.mcp_json, null, 2))}</code></div>
+      <div class="cb" style="margin-top:6px">Claude Code on the web reads this from the
+        repository, so everyone who clones it gets the server. Do not commit the token to
+        a repository anyone else can read.</div>
+    </details>`;
 }
 
 function paintClaudeRow(){

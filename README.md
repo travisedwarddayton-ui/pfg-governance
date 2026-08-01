@@ -266,6 +266,51 @@ Owner adds the connector once under Admin settings and everyone else then clicks
 Connect. That is PFG's case, and it is one paste for the whole company rather
 than one per person.
 
+### The unattended path, for an agent or a deploy script
+
+There is exactly one route a machine can run end to end, and it exists because
+[Claude Code accepts a fixed credential at add time](https://code.claude.com/docs/en/mcp-quickstart)
+instead of a browser sign in:
+
+```bash
+claude mcp add --scope user --transport http pfg https://pfg.realtimedata.ai/mcp/ \
+  --header "Authorization: Bearer at_..."
+```
+
+`Generate install command` on the Integrations page mints that token. It is a real
+credential, so it is minted deliberately rather than left lying around: its own
+named client so the chain can tell an agent apart from a person, an explicit
+expiry, revocable, and **no refresh token**, because an unattended credential that
+renews itself forever is a worse thing to lose.
+
+Verified against the public URL with no authorisation flow of any kind:
+`initialize` 200, `tools/call` returned the corpus, and the record shows
+
+```
+mcp.corpus_statistics   kind=assistant  label=Agent install test
+mcp.query_corpus        kind=assistant  label=Claude (claude.ai)
+```
+
+The agent and the person are separate rows. That distinction is the whole reason
+the ledger carries identity.
+
+The same token can be committed as `.mcp.json`, which Claude Code on the web reads
+from the repository, so a clone brings the server with it. Not to a repository
+anyone else can read.
+
+**It does not install into claude.ai on the web.** Connectors sync from claude.ai
+*down* into the CLI when you sign in, not upward, and there is no API for writing
+one into an account. The only remaining route would be driving a user's web
+session with their own credentials, which is not a thing to put inside a product
+sold on governance.
+
+### Why this is not a LangGraph
+
+Because it is one command. A graph that runs a single shell line is ceremony, and
+the decomposition would be fake. Where a graph genuinely belongs is the other
+thirty rows of that registry: each one names an extraction node that does not
+exist yet, and generating those is real multi step work with a validation gate.
+
 ### Where this goes next
 
 [Enterprise-Managed Authorization](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization)

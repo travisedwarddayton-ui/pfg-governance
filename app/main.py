@@ -295,6 +295,33 @@ def connect_claude(request: Request):
     }
 
 
+@app.post("/api/connect/agent-token")
+def connect_agent_token(request: Request, label: str = Form("Agent install"),
+                        ttl_days: int = Form(90)):
+    """A one line, non interactive install for an agent or a deployment script.
+
+    This is the only genuinely automatable path, and it exists because Claude
+    Code accepts a fixed credential at add time instead of a browser sign in:
+
+        claude mcp add --transport http pfg <url> --header "Authorization: Bearer <token>"
+
+    What it does NOT do is install into claude.ai on the web. Connectors sync
+    from claude.ai down into the CLI when you sign in, not the other way, and
+    Anthropic exposes no API for writing one into an account. Driving their web
+    session with their credentials would be the only remaining route, and that is
+    not a thing to build into a governance product.
+    """
+    res = oauth.issue_agent_token(label, oauth.resource_uri(request),
+                                  ttl_days=max(1, min(int(ttl_days), 365)))
+    url = oauth.base_url(request) + "/mcp/"
+    res["command"] = (f'claude mcp add --scope user --transport http pfg {url} '
+                      f'--header "Authorization: Bearer {res["token"]}"')
+    res["mcp_json"] = {"mcpServers": {"pfg": {
+        "type": "http", "url": url,
+        "headers": {"Authorization": f"Bearer {res['token']}"}}}}
+    return res
+
+
 @app.get("/api/ledger")
 def ledger_state():
     """What the ledger knows: chain integrity, pending object intents, erasures."""
