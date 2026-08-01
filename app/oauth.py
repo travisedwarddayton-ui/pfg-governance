@@ -292,18 +292,41 @@ def approval_page(params: dict[str, str], client_name: str, error: str = "") -> 
     hidden = "".join(
         f'<input type="hidden" name="{k}" value="{v}">' for k, v in params.items())
     err = f'<p class="err">{error}</p>' if error else ""
-    return f"""<!doctype html><html><head><meta charset="utf-8">
+    # This page is reached from a phone more often than the console is: it is
+    # what Claude opens when someone adds the connector. It previously had no
+    # viewport meta at all, so a phone assumed a 980px desktop page and shrank
+    # the whole thing to fit, and the box was a fixed 420px inside it.
+    #
+    #   * width=device-width          -- lay out for the screen that is here
+    #   * min(420px,100%)             -- the box never exceeds the screen
+    #   * 100dvh, not 100vh           -- the visible viewport, so the button is
+    #                                    not parked under the browser toolbar
+    #   * 16px on the password field  -- below 16px iOS zooms in on focus and
+    #                                    does not zoom back out, on the one
+    #                                    field where a typo costs a retry
+    #   * align-items:start + padding -- with the keyboard up, a centred box is
+    #                                    pushed off screen; a scrollable one is not
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14101c">
 <title>Authorise access</title><style>
+*{{box-sizing:border-box}}
 body{{margin:0;background:#14101c;color:#f3eefb;font-family:Inter,Arial,sans-serif;
-display:grid;place-items:center;height:100vh}}
-.box{{background:#1c1528;border:1px solid #3a2c4f;border-radius:14px;padding:30px 34px;width:420px}}
+display:grid;justify-items:center;align-items:start;min-height:100dvh;
+padding:max(24px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+        max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}}
+@media (min-height:620px){{body{{align-items:center}}}}
+.box{{background:#1c1528;border:1px solid #3a2c4f;border-radius:14px;padding:26px 22px;
+width:min(420px,100%)}}
+@media (min-width:460px){{.box{{padding:30px 34px}}}}
 .logo{{width:44px;height:44px;border-radius:10px;background:#FCE300;color:#582C83;
 display:grid;place-items:center;font-weight:900;font-size:20px;margin-bottom:16px}}
-h1{{font-size:18px;margin:0 0 6px}} p{{color:#a394bb;font-size:13px;line-height:1.5;margin:0 0 16px}}
+h1{{font-size:18px;margin:0 0 6px}} p{{color:#a394bb;font-size:13.5px;line-height:1.55;margin:0 0 16px}}
 b{{color:#FCE300}} input[type=password]{{width:100%;background:#241a33;border:1px solid #3a2c4f;
-color:#f3eefb;border-radius:8px;padding:11px;font-size:14px;margin-bottom:12px}}
+color:#f3eefb;border-radius:8px;padding:13px;font-size:16px;margin-bottom:12px;
+min-height:48px;font-family:inherit}}
 button{{width:100%;background:#FCE300;color:#241a33;border:none;border-radius:8px;
-padding:12px;font-weight:800;font-size:14px;cursor:pointer}}
+padding:14px;font-weight:800;font-size:16px;min-height:48px;cursor:pointer;font-family:inherit}}
 .err{{color:#ff8fa6;font-size:13px;margin-bottom:12px}}
 </style></head><body><div class="box">
 <div class="logo">PF</div>

@@ -144,6 +144,90 @@ Verified over the DevTools protocol: first visit shows it, Next and the arrow
 keys advance, the live figures resolve, dismissal persists across a reload, deep
 links skip it, `#tour-2` lands on step 2, and the header link replays it.
 
+## On a phone
+
+The console was built at desk width and had a hard floor of **849 CSS pixels**.
+Below that it did not reflow, it simply hung off the right of the screen. On a
+360px Android that is 58% of the page unreachable without scrolling sideways; on
+a 320px handset, 62%. A tablet in portrait at 768px overflowed too, so this was
+never only a phone problem.
+
+Measured before anything was changed, by `tests/test_mobile_layout.py`:
+
+| What | Measured | Why it mattered |
+|---|---|---|
+| `documentElement.scrollWidth` | 849px at every phone width tested | the whole page, on every tab |
+| `nav` | 492px, `white-space:nowrap` | the five tabs are the product. Two and a half of them were visible |
+| documents table | 748px | Access, Sensitivity, Category, PII and Size were all off screen |
+| integrations table | 770px | same |
+| policy editor cards | `min-width:320px` | wider than a 320px screen once page padding is taken off, so the card was itself an overflow |
+| form controls | 13.5px font | under 16px iOS Safari zooms the page on focus and does not zoom back, which recreates the overflow by a second route |
+| tap targets | nav 31px, `.btn.sm` 28px, `.btn.xs` 20px, tour dots 8px | Apple HIG asks 44pt, Material asks 48dp |
+| OAuth approval page | no viewport meta at all | a phone assumed a 980px desktop page and shrank it to **0.33 scale**. This is the screen Claude opens when someone adds the connector |
+
+111 failing checks across five viewports. After: **131 checks, zero failures**,
+against the container and again against `pfg.realtimedata.ai` through the tunnel.
+
+### What was changed, and why that rather than something else
+
+**`overflow-x:hidden` on the body was not used.** It is the one line fix and it
+is the wrong one: it hides the symptom, silently clips whatever was too wide, and
+breaks `position:sticky` in the process. The wide things were made narrow.
+
+**The breakpoint is 880px, taken from the measurement.** 880 is the first width
+at which the desktop header genuinely fits, so it is where the layout has to
+change. Picking it from the evidence rather than from a list of handset sizes is
+what stops the result being tuned to one phone.
+
+**The header becomes a masthead plus a scrolling tab strip.** A hamburger menu
+was rejected: it hides the five things this product does behind a tap, on the one
+screen whose job is to show them. Truncated labels were rejected: `Policies &
+Rules` and `Integrations` would both become guesses. A tab cut off at the right
+edge is a standard, self explanatory affordance, and `showTab()` scrolls the
+active tab into view so a deep link never lands on a strip that looks unselected.
+
+**The tables become cards, not a box you scroll sideways.** A nine column table
+is not a narrow nine column table on a phone, it is a list, and the row you tap
+is the record. Every cell carries a `data-k` naming what it means, and the mobile
+stylesheet places cells by meaning instead of by column. **There is one DOM for
+both layouts**, so there is no second copy of the row markup to keep in step with
+the first. The line break between the badge line and the meta line is a zero
+height full width flex item injected as `tr::before` and positioned with `order`,
+which is the only way flexbox will wrap at a chosen point; a grid would force the
+meta line to share column widths with the badge line and misalign both.
+
+**`PII no` is hidden on mobile, kept on desktop.** It is true of thirteen of the
+fourteen documents, so on a phone it is thirteen repetitions of a non event
+crowding out the one row where it matters. The absence of the marker is the
+answer. In a desktop column, a column of `no` is exactly the point.
+
+**The audit ledger changes shape below the breakpoint.** Its columns are aligned
+with padding characters, about 90 characters wide, roughly 620px. The two fields
+an auditor wants, the action and its outcome, sat off the right edge of a box you
+had to scroll sideways to read. Alignment is worth paying for on a wide screen
+and worth nothing on a narrow one where there is no second column to align to, so
+below 880px the padding is dropped and each field takes its own line. Same data,
+same order, same source. It re renders on rotation, because rotating crosses the
+breakpoint.
+
+**The tour's own controls are pinned.** A slide is about twice the height of a
+phone and `#intro` is the scroller, so Back, Next and Skip were below the fold:
+the controls were reachable only by scrolling past the thing they control. Both
+bars are now sticky to the edges of the overlay. The overlay is `100dvh`, not
+`100vh`, because `100vh` is measured with the browser chrome retracted and parks
+the buttons underneath the toolbar.
+
+**Hover states are behind `@media (hover:hover)`.** On a touch screen the browser
+fakes `:hover` on tap and leaves it stuck on the last thing touched, so a tapped
+row stayed highlighted as though still selected. Touch gets an `:active` state
+instead, which is the signal it can actually produce.
+
+**Pinch zoom is not disabled.** It is an accessibility feature, and a layout that
+needs it disabled is a layout that is broken.
+
+The desktop layout is unchanged, checked at 900, 1024, 1280 and 1440: single row
+header, real tables, nine columns, and the padded ledger exactly as before.
+
 ## The governance model
 
 **Nothing is queryable until it has been classified and has passed the client's

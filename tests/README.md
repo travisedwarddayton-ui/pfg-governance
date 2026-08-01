@@ -13,6 +13,7 @@ the ledger file and the DuckDB extension directly.
 | `test_ledger_contract.py` | host, over HTTP | the migrated chain still verifies, entries name an actor and a partition, exclusion and evidence commit together, erasure issues a certificate while the chain **grows** rather than shrinking |
 | `test_chain_concurrency.py` | inside the container | the chain cannot fork under 6 threads plus 4 separate processes. This is the defect the ledger was built for |
 | `test_duckdb_sqlite_attach.py` | inside the container | a DuckDB view over the attached ledger reflects external writes immediately, in both directions. The whole split depends on this |
+| `test_mobile_layout.py` | host, over a headless browser | 131 checks: at 320, 360, 390, 430 and 768px, across the three tour steps, all five tabs and the open document detail, nothing is wider than the screen, every tap target clears 40px, and no form control is under 16px |
 
 ## Running them
 
@@ -20,6 +21,14 @@ the ledger file and the DuckDB extension directly.
 # host side, against the running container
 python3 tests/test_exclusion_contract.py
 python3 tests/test_ledger_contract.py
+
+# layout, needs playwright and a chromium. --shots writes a screenshot per
+# viewport per tab, which is the only part of this a person still has to look at
+/home/deathstar/.venvs/browser/bin/python tests/test_mobile_layout.py \
+  --base http://localhost:8123 --shots /tmp/pfg-mobile
+# and again against the public host, because a tunnel can serve a stale build
+/home/deathstar/.venvs/browser/bin/python tests/test_mobile_layout.py \
+  --base http://pfg.realtimedata.ai
 
 # container side
 docker cp tests/test_chain_concurrency.py pfg-governance:/tmp/ && \
@@ -32,11 +41,12 @@ Both host suites exit non zero on failure and print one line per check.
 
 ## Two things worth knowing before you run them
 
-**They mutate the live corpus.** The exclusion suite excludes and re includes a
-real document, and the ledger suite erases the first `denied` document it finds.
-Both restore what they can, but erasure is by design irreversible: run them
-against `http://localhost:8123` rather than the public host if the corpus is
-staged for a demo.
+**Two of them mutate the live corpus.** The exclusion suite excludes and re
+includes a real document, and the ledger suite erases the first `denied` document
+it finds. Both restore what they can, but erasure is by design irreversible: run
+them against `http://localhost:8123` rather than the public host if the corpus is
+staged for a demo. `test_mobile_layout.py` is read only, which is why it is the
+one suite it is safe to point at the public host.
 
 **`test_chain_concurrency.py` writes to its own ledger file**
 (`/data/ledger/fork_test.db`) so it cannot disturb the real chain. It now asserts

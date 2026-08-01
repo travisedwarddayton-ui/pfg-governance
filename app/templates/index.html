@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- viewport-fit=cover lets the page paint under a notch and a home indicator;
+     the safe area is then given back explicitly with env() below, which is the
+     only way to get an edge to edge header that does not hide its own controls.
+     user-scalable is deliberately NOT disabled: pinch zoom is an accessibility
+     feature, and a layout that needs it disabled is a layout that is broken. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#582C83">
 <title>PFG AI Governance</title>
 <style>
 :root{
@@ -41,7 +47,6 @@ header .spacer{flex:1}
 nav{display:flex;gap:4px;align-items:center}
 nav button{background:none;border:none;color:var(--ink-2);padding:8px 14px;font-size:13.5px;
   font-weight:600;cursor:pointer;font-family:inherit;border-radius:8px;white-space:nowrap}
-nav button:hover{background:var(--panel-2);color:var(--ink)}
 nav button.active{color:var(--accent);background:var(--accent-soft)}
 
 main{padding:26px;max-width:1400px;margin:0 auto}
@@ -57,9 +62,13 @@ h2{font-size:19px;margin:0 0 4px;font-weight:750;letter-spacing:-.2px}
 
 #drop{border:2px dashed #CFCFDB;border-radius:12px;padding:46px 20px;text-align:center;
   background:var(--panel-2);cursor:pointer;transition:.15s}
-#drop:hover,#drop.over{border-color:var(--accent);background:var(--accent-soft)}
+#drop.over{border-color:var(--accent);background:var(--accent-soft)}
 #drop .big{font-size:16px;font-weight:700;margin-bottom:6px;color:var(--ink)}
 #drop .small{color:var(--muted);font-size:12.5px}
+/* There is no drag and drop on a touch screen, so the instruction changes to
+   the one that is true there. Same element, no JS, no device sniffing. */
+#drop .touch{display:none}
+@media (hover:none){ #drop .mouse{display:none} #drop .touch{display:inline} }
 
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 label.fld{display:flex;flex-direction:column;gap:5px;font-size:10.5px;color:var(--muted);
@@ -71,17 +80,32 @@ textarea{width:100%;min-height:120px;resize:vertical;line-height:1.5}
 
 button.btn{background:var(--accent);color:#fff;border:none;border-radius:9px;padding:10px 18px;
   font-weight:700;cursor:pointer;font-family:inherit;font-size:13.5px}
-button.btn:hover{background:var(--accent-hi)}
 button.btn.ghost{background:#fff;color:var(--accent);border:1px solid #CFC7F5}
-button.btn.ghost:hover{background:var(--accent-soft)}
 button.btn.sm{padding:6px 12px;font-size:12.5px;border-radius:8px}
 button.btn.xs{padding:3px 9px;font-size:11px;border-radius:6px;font-weight:700}
+
+/* Hover states belong behind a hover query. On a touch screen the browser fakes
+   :hover on tap and then leaves it stuck on the last thing touched, so a tapped
+   row stays highlighted as if it were still selected. */
+@media (hover:hover){
+  nav button:hover{background:var(--panel-2);color:var(--ink)}
+  #drop:hover{border-color:var(--accent);background:var(--accent-soft)}
+  button.btn:hover{background:var(--accent-hi)}
+  button.btn.ghost:hover{background:var(--accent-soft)}
+  button.btn.danger:hover{filter:brightness(.92)}
+  tbody tr:hover td{background:var(--panel-2)}
+  #intro .skip:hover,.skip:hover{background:var(--panel-2);color:var(--ink)}
+}
+/* Touch needs its own "I registered that" signal, since it has no hover. */
+@media (hover:none){
+  button:active,.tbl tbody tr:active td{filter:brightness(.95)}
+  .tbl tbody tr:active td{background:var(--accent-soft)}
+}
 
 /* Badge and its button are ONE cell. Spaced apart they read as two columns, and
    the second one looks like it lost its header. */
 .access{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 button.btn.danger{background:var(--bad);color:#fff}
-button.btn.danger:hover{filter:brightness(.92)}
 
 /* ------------------------------------------------------------------- tables */
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -90,7 +114,6 @@ th{text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;
 td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line-2);vertical-align:middle;
   color:var(--ink-2)}
 td b{color:var(--ink);font-weight:650}
-tbody tr:hover td{background:var(--panel-2)}
 
 .badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:10.5px;font-weight:750;
   letter-spacing:.03em;text-transform:uppercase}
@@ -164,7 +187,6 @@ body.locked{overflow:hidden}
 #intro .bar .sp{flex:1}
 #intro .skip{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;
   font-family:inherit;font-weight:600;padding:8px 12px;border-radius:8px}
-#intro .skip:hover{background:var(--panel-2);color:var(--ink)}
 
 #intro .stage{flex:1;display:grid;place-items:center;padding:8px 28px 28px}
 #intro .slide{display:none;width:100%;max-width:880px;text-align:center;
@@ -229,10 +251,238 @@ body.locked{overflow:hidden}
   cursor:pointer;transition:.2s}
 #intro .dot.on{background:var(--accent);width:24px;border-radius:4px}
 
-@media (max-width:720px){
-  #intro h2{font-size:25px}
+/* ================================================================== MOBILE
+   The desktop layout has a hard floor of 849 CSS pixels: a single row header
+   whose navigation alone is 492px, and two tables of 748px and 770px. Below
+   that floor the page does not degrade, it simply hangs off the right of the
+   screen, and on a 320px phone 62% of it is unreachable without scrolling
+   sideways. Measured, not estimated: tests/test_mobile_layout.py.
+
+   The breakpoint is 880px rather than a round 768, because 880 is the first
+   width at which the desktop header genuinely fits. Choosing the breakpoint
+   from the measurement rather than from a list of device sizes is the whole
+   trick: it means a tablet in portrait gets the layout that fits it, and
+   nothing is tuned to a specific handset.
+
+   Three rules shape everything below.
+
+   1. NOTHING IS ALLOWED TO BE WIDER THAN THE SCREEN. Not `overflow-x:hidden`
+      on the body, which hides the symptom, silently clips content and breaks
+      position:sticky. The wide things are made narrow instead.
+   2. ANYTHING A THUMB MUST HIT IS AT LEAST 44px. Apple HIG says 44pt, Material
+      says 48dp, and the current buttons are 20px.
+   3. THE INFORMATION ARCHITECTURE CHANGES, NOT JUST THE WIDTH. A nine column
+      table is not a narrow nine column table on a phone. It is a list, and the
+      row you tap is the record. That is why the tables become cards rather
+      than a box you scroll sideways.
+   ====================================================================== */
+@media (max-width:880px){
+
+  /* --- header: one row becomes two --------------------------------------
+     Row one is the masthead, row two is the tab strip. The strip scrolls
+     horizontally on purpose: five labels cannot fit 320px, and the honest
+     alternatives are worse. A hamburger would hide the five things this
+     product does behind a tap, on the one screen whose job is to show them.
+     Truncated labels would make "Policies & Rules" and "Integrations" guesses.
+     A cut off fourth tab is a standard, self explanatory affordance, and
+     showTab() scrolls the active one into view so a deep link never lands on
+     a strip that appears to have no selection. */
+  header{height:auto;padding:0;gap:0;flex-wrap:wrap;align-items:center;
+    padding-top:env(safe-area-inset-top)}
+  header .brand{order:1;padding:9px 0 9px max(14px,env(safe-area-inset-left));gap:9px}
+  header .logo{width:32px;height:32px;border-radius:8px;font-size:13px}
+  header h1{font-size:14px}
+  header .spacer{order:2;flex:1}
+  header > .skip{order:3;margin-right:max(6px,env(safe-area-inset-right));
+    min-height:44px;display:flex;align-items:center}
+
+  nav{order:4;flex:0 0 100%;width:100%;border-top:1px solid var(--line-2);
+    overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+    scroll-snap-type:x proximity;scrollbar-width:none;gap:0;
+    padding:0 max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))}
+  nav::-webkit-scrollbar{display:none}
+  nav button{flex:0 0 auto;min-height:44px;display:flex;align-items:center;
+    padding:0 13px;border-radius:0;scroll-snap-align:center;font-size:13.5px}
+  /* A pill inside a scrolling strip reads as a floating chip. An underline is
+     anchored to the strip and survives being half scrolled off. */
+  nav button.active{background:none;box-shadow:inset 0 -3px 0 var(--accent)}
+
+  /* --- page frame ------------------------------------------------------- */
+  main{padding:16px max(13px,env(safe-area-inset-right)) 44px max(13px,env(safe-area-inset-left))}
+  .card{padding:14px;margin-bottom:12px}
+  h2{font-size:18.5px}
+  .lede{font-size:13px;margin-bottom:14px}
+  /* The sticky header would otherwise cover whatever scrollIntoView lands on. */
+  #docdetail,section{scroll-margin-top:102px}
+
+  .stat{grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:9px}
+  .stat > div{padding:12px 13px}
+  .stat .n{font-size:21px;white-space:nowrap}
+  .stat .l{font-size:10px}
+
+  /* --- controls --------------------------------------------------------
+     16px is not a taste decision. Below it, iOS Safari zooms the page when the
+     control takes focus and does not zoom back out, which re-creates the
+     horizontal overflow this whole block exists to remove. */
+  select,input[type=text],input[type=password],textarea{font-size:16px;padding:11px 12px}
+  label.fld{width:100%}
+  label.fld select,label.fld input{width:100%}
+  button.btn{min-height:44px;padding:10px 16px}
+  button.btn.sm{min-height:40px;padding:8px 14px;font-size:13px}
+  button.btn.xs{min-height:40px;padding:8px 13px;font-size:12px;border-radius:8px}
+
+  #drop{padding:30px 14px}
+  #drop .big{font-size:15px}
+  .log{font-size:11px;padding:11px;max-height:300px}
+  /* loadAudit() emits the unpadded record at this width, so wrapping is now
+     safe: it only ever folds a long detail string, never a column. */
+  #auditlog{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+
+  #toast{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));
+    max-width:none}
+
+  /* --- tables become cards ---------------------------------------------
+     One DOM for both layouts. Every cell carries data-k, and the mobile rules
+     place cells by meaning rather than by column, so there is no second set of
+     markup to keep in step with the first.
+
+     The line break between the badge line and the meta line is a zero height
+     full width flex item injected as tr::before and positioned with `order`.
+     Flexbox has no other way to force a wrap at a chosen point, and the
+     alternative, a grid, would force the meta line to share column widths with
+     the badge line and misalign both. */
+  .tbl thead{display:none}
+  .tbl,.tbl tbody{display:block;width:100%}
+  .tbl tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:7px 8px;
+    border:1px solid var(--line);border-radius:11px;background:#fff;
+    padding:13px;margin-bottom:10px;box-shadow:var(--shadow)}
+  .tbl tbody tr::before{content:"";order:5;flex:0 0 100%;height:0}
+  .tbl tbody td{display:inline-flex;align-items:center;flex:0 0 auto;
+    padding:0;border:none;text-align:left}
+  .tbl tbody td:empty{display:none}
+  .tbl tbody td[colspan]{flex:0 0 100%;color:var(--muted)}
+
+  /* line 1: what this row is */
+  .tbl td[data-k=file],.tbl td[data-k=system]{order:0;flex:0 0 100%;display:block;
+    font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}
+  .tbl td[data-k=file] b,.tbl td[data-k=system] b{font-weight:700}
+
+  /* line 2: the governance state, and the one control that changes it */
+  .tbl td[data-k=status]{order:1}
+  .tbl td[data-k=route]{order:1}
+  .tbl td[data-k=sensitivity]{order:2}
+  .tbl td[data-k=intstatus]{order:2}
+  .tbl td[data-k=pii]{order:3}
+  .tbl td[data-k=pii]::before{content:"PII";font-size:9.5px;letter-spacing:.1em;
+    font-weight:750;color:var(--muted);margin-right:5px}
+  /* "PII no" is true of almost every document, so on a phone it is thirteen
+     repetitions of a non-event crowding out the one row where it matters. The
+     absence of the marker is the answer; the badge is kept for the positive
+     case. The desktop column is untouched, where a column of "no" is the point. */
+  .tbl td[data-k=pii]:has(.muted){display:none}
+  .tbl td[data-k=access],.tbl td[data-k=action]{order:4;margin-left:auto}
+
+  /* line 3: everything a phone can afford to demote. Tapping the row opens the
+     detail panel, which carries the full record, so this line is a summary and
+     not a truncation of one. */
+  .tbl td[data-k=type]{order:6}
+  .tbl td[data-k=brand]{order:7}
+  .tbl td[data-k=category]{order:8}
+  .tbl td[data-k=vendor]{order:6}
+  .tbl td[data-k=intcategory]{order:7}
+  .tbl td[data-k=auth]{order:8}
+  .tbl td[data-k=node]{order:9}
+  .tbl td[data-k=size]{order:10;margin-left:auto}
+  .tbl td[data-k=type],.tbl td[data-k=brand],.tbl td[data-k=category],
+  .tbl td[data-k=vendor],.tbl td[data-k=intcategory],.tbl td[data-k=auth],
+  .tbl td[data-k=node],.tbl td[data-k=size]{
+    font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+  .tbl td[data-k=brand]::before,.tbl td[data-k=category]::before,
+  .tbl td[data-k=intcategory]::before,.tbl td[data-k=auth]::before,
+  .tbl td[data-k=node]::before{content:"·";margin-right:8px;color:#C4C4D2}
+
+  /* --- rules, detail, policy editor ------------------------------------- */
+  .rule{padding:14px}
+  .rule .top{gap:8px}
+  .switch{margin-left:0;flex:0 0 100%;justify-content:space-between}
+  .rule .when{overflow-wrap:anywhere}
+  #docbody{overflow-wrap:anywhere}
+
+  /* --- the tour --------------------------------------------------------
+     100dvh, not 100vh: on a phone 100vh is the tall viewport measured with the
+     browser chrome retracted, so the Back/Next row sits underneath the toolbar
+     until the user scrolls. dvh is the viewport that is actually visible. */
+  #intro{height:100dvh}
+  /* A slide is about twice the height of a phone, and #intro is the scroller,
+     so Back/Next and Skip were pushed below the fold: the tour's own controls
+     were only reachable by scrolling past the thing they control. Both bars
+     stick to the edges of the overlay instead. */
+  #intro .bar{padding:calc(12px + env(safe-area-inset-top)) 14px 12px;
+    position:sticky;top:0;z-index:2;background:var(--bg)}
+  #intro .bar .logo{width:31px;height:31px;font-size:12.5px}
+  #intro .bar h1{font-size:13.5px}
+  #intro .skip{min-height:44px;font-size:12.5px;padding:8px 10px}
+  #intro .stage{place-items:start center;padding:4px 14px 20px}
+  #intro h2{font-size:25px;letter-spacing:-.4px}
+  #intro .say{font-size:14.5px;margin-bottom:20px}
+  .viz{padding:15px;border-radius:13px}
+  .dropmock{padding:22px 14px}
+  .fchips{gap:6px}
   .outcomes{grid-template-columns:1fr}
-  .farrow{transform:rotate(90deg);padding:6px 0}
+  /* Stacked, not squeezed: three 150px minimums plus two arrows cannot sit
+     side by side on a phone, and a pipeline is just as legible top to bottom. */
+  .flow{flex-direction:column}
+  .fstep{min-width:0;width:100%}
+  .farrow{transform:rotate(90deg);padding:5px 0}
+  .bub{max-width:92%}
+  .bub.it{max-width:97%}
+  #intro .foot{padding:12px 14px calc(14px + env(safe-area-inset-bottom));
+    justify-content:space-between;gap:10px;
+    position:sticky;bottom:0;z-index:2;background:var(--bg);
+    border-top:1px solid var(--line-2)}
+  #intro .foot .btn{min-height:44px}
+  /* The dot itself stays 9px; its hit area becomes 44px. Enlarging the visible
+     dot to meet the tap rule would turn a progress indicator into five buttons. */
+  #intro .dots{gap:0}
+  #intro .dot,#intro .dot.on{width:44px;height:44px;background:none;border-radius:0;
+    display:grid;place-items:center}
+  #intro .dot::before{content:"";width:9px;height:9px;border-radius:50%;
+    background:#CFCFDB;transition:.2s}
+  #intro .dot.on::before{background:var(--accent);width:24px;border-radius:4px}
+}
+
+/* Narrow phones and phones with display zoom on. The subtitle is the first
+   thing to go: the logo and the word mark already say where you are. */
+#intro .skip .narrow{display:none}
+
+@media (max-width:460px){
+  #intro .bar .sub{display:none}
+  #intro .bar h1{white-space:nowrap}
+  #intro .skip .wide{display:none}
+  #intro .skip .narrow{display:inline}
+}
+
+@media (max-width:400px){
+  header .sub{display:none}
+  header h1{white-space:nowrap}
+  header > .skip{font-size:11.5px;padding:7px 8px}
+  main{padding-top:14px}
+  #intro h2{font-size:22px}
+  #intro .say{font-size:14px}
+  .stat{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+}
+
+/* Landscape on a phone: almost no height, so the sticky header has to stop
+   eating a third of it. */
+@media (max-width:900px) and (max-height:460px) and (orientation:landscape){
+  header .brand{padding-top:5px;padding-bottom:5px}
+  header .logo{width:26px;height:26px}
+  header .sub{display:none}
+  nav button{min-height:40px}
+  #intro .bar{padding-top:8px;padding-bottom:8px}
+  #intro .stage{padding-top:0}
+  #intro h2{font-size:20px;margin-bottom:8px}
+  #intro .say{margin-bottom:14px}
 }
 </style>
 </head>
@@ -250,7 +500,12 @@ body.locked{overflow:hidden}
       <p class="sub">AI Governance Layer</p>
     </div>
     <div class="sp"></div>
-    <button class="skip" onclick="closeIntro()">Skip and start using it</button>
+    <!-- The long label is the friendlier one and it fits on a laptop. On a
+         narrow phone it wrapped to two lines beside a two line word mark and
+         turned the masthead into a paragraph, so the short label takes over.
+         Two spans, one CSS rule, no device sniffing. -->
+    <button class="skip" onclick="closeIntro()"><span class="wide">Skip and start
+      using it</span><span class="narrow">Skip</span></button>
   </div>
 
   <div class="stage">
@@ -388,7 +643,8 @@ body.locked{overflow:hidden}
       </label>
     </div>
     <div id="drop">
-      <div class="big">Drop files here, or click to choose</div>
+      <div class="big"><span class="mouse">Drop files here, or click to choose</span><span
+        class="touch">Tap to choose files</span></div>
       <div class="small">PDF, Word, PowerPoint, Excel, text, images, video, audio</div>
       <input type="file" id="file" multiple hidden>
     </div>
@@ -406,7 +662,7 @@ body.locked{overflow:hidden}
   <div class="card"><h3>Overview</h3><div id="stats" class="stat"></div></div>
   <div class="card">
     <h3>Documents</h3>
-    <table><thead><tr>
+    <table class="tbl"><thead><tr>
       <th>File</th><th>Type</th><th>Brand</th><th>Status</th><th>Access</th>
       <th>Sensitivity</th><th>Category</th><th>PII</th><th class="right">Size</th>
     </tr></thead><tbody id="docs"></tbody></table>
@@ -420,14 +676,17 @@ body.locked{overflow:hidden}
   <p class="lede">Upload your policy. The system reads it and proposes enforceable rules.
      <b>Nothing enforces until you switch it on.</b></p>
 
+  <!-- min-width:min(320px,100%) rather than a flat 320px. A flat minimum is
+       wider than a 320px phone once the page padding is taken off, so the card
+       itself became the thing hanging off the screen. -->
   <div class="row" style="align-items:stretch;gap:16px">
-    <div class="card" style="flex:1;min-width:320px">
+    <div class="card" style="flex:1;min-width:min(320px,100%)">
       <h3>Write a policy</h3>
       <input type="text" id="ptname" placeholder="Policy name, e.g. Charte IA" style="width:100%;margin-bottom:9px">
       <textarea id="pttext" placeholder="e.g. No PHI or health data of any kind may be uploaded or processed. Trainee records must never be returned as raw text. Payroll documents are restricted to Finance."></textarea>
       <div class="row" style="margin-top:10px"><button class="btn" id="ptgo">Compile to rules</button></div>
     </div>
-    <div class="card" style="flex:1;min-width:320px">
+    <div class="card" style="flex:1;min-width:min(320px,100%)">
       <h3>Or upload a policy document</h3>
       <p class="muted" style="font-size:12.5px">A Charte IA, a GDPR note, a Qualiopi requirement.
          PDF, Word, PowerPoint or text.</p>
@@ -457,7 +716,7 @@ body.locked{overflow:hidden}
   <div class="card"><h3>Coverage</h3><div id="intstats" class="stat"></div></div>
   <div class="card">
     <h3>Systems</h3>
-    <table><thead><tr>
+    <table class="tbl"><thead><tr>
       <th>System</th><th>Vendor</th><th>Category</th><th>Route</th><th>Auth</th>
       <th>Extraction node</th><th>Status</th><th></th>
     </tr></thead><tbody id="ints"></tbody></table>
@@ -548,12 +807,21 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Escape')     closeIntro();
 });
 
+/* On a phone the tab strip scrolls, so the active tab can be off screen. A deep
+   link to #audit would then show a strip with no visible selection, which reads
+   as a broken page rather than as a scrolled one. */
+function revealTab(b){
+  const nav = b.parentElement;
+  if(nav.scrollWidth > nav.clientWidth + 1)
+    b.scrollIntoView({inline:'center', block:'nearest', behavior:'smooth'});
+}
 function showTab(name){
   const b = document.querySelector(`nav button[data-tab="${name}"]`);
   if(!b) return;
   document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('section').forEach(x=>x.classList.remove('active'));
   b.classList.add('active'); $('#'+name).classList.add('active');
+  revealTab(b);
   if(location.hash.slice(1)!==name) history.replaceState(null,'','#'+name);
   if(name==='documents'){ loadDocs(); loadStats(); }
   if(name==='policies') loadRules();
@@ -574,6 +842,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('section').forEach(x=>x.classList.remove('active'));
   b.classList.add('active'); $('#'+b.dataset.tab).classList.add('active');
+  revealTab(b);
   if(b.dataset.tab==='documents'){ loadDocs(); loadStats(); }
   if(b.dataset.tab==='policies') loadRules();
   if(b.dataset.tab==='integrations') loadInts();
@@ -643,14 +912,14 @@ async function loadStats(){
 function accessCell(r){
   if(r.excluded){
     const why = r.exclusion_reason ? ` title="${esc(r.exclusion_reason)}"` : '';
-    return `<td${why}><span class="access"><span class="badge b-excluded">excluded</span>
+    return `<td data-k="access"${why}><span class="access"><span class="badge b-excluded">excluded</span>
       <button class="btn xs ghost"
         onclick="event.stopPropagation();setExcluded('${r.doc_id}',false)">Include</button></span></td>`;
   }
   const badge = r.queryable
     ? '<span class="badge b-included">included</span>'
     : `<span class="muted" title="not reachable anyway: ${esc(r.status)}">—</span>`;
-  return `<td><span class="access">${badge}
+  return `<td data-k="access"><span class="access">${badge}
     <button class="btn xs ghost"
       onclick="event.stopPropagation();setExcluded('${r.doc_id}',true)">Exclude</button></span></td>`;
 }
@@ -666,19 +935,23 @@ async function setExcluded(id, excluded){
                  : `${r.filename} returned to the corpus${r.queryable?'':' (still blocked by status or policy)'}.`);
   loadDocs(); loadStats();
 }
+/* data-k names what each cell MEANS, so the mobile stylesheet can rebuild the
+   row as a card without a second copy of this markup to keep in step. The
+   desktop table is unaffected: the attribute has no styling of its own above
+   the breakpoint. */
 async function loadDocs(){
   const d = await api('/api/documents');
   $('#docs').innerHTML = (d.documents||[]).map(r => `
     <tr style="cursor:pointer${r.excluded?';opacity:.55':''}" onclick="showDoc('${r.doc_id}')">
-      <td><b>${esc(r.filename)}</b></td>
-      <td>${esc(r.modality)}</td>
-      <td>${esc(r.brand)}</td>
-      <td><span class="badge b-${esc(r.status)}">${esc(r.status)}</span></td>
+      <td data-k="file"><b>${esc(r.filename)}</b></td>
+      <td data-k="type">${esc(r.modality)}</td>
+      <td data-k="brand">${esc(r.brand)}</td>
+      <td data-k="status"><span class="badge b-${esc(r.status)}">${esc(r.status)}</span></td>
       ${accessCell(r)}
-      <td>${r.sensitivity?`<span class="badge b-${esc(r.sensitivity)}">${esc(r.sensitivity)}</span>`:'<span class="muted">—</span>'}</td>
-      <td>${esc(r.business_category||'')}</td>
-      <td>${r.contains_personal_data?'<span class="badge b-personal">yes</span>':'<span class="muted">no</span>'}</td>
-      <td class="right">${bytes(r.size_bytes)}</td>
+      <td data-k="sensitivity">${r.sensitivity?`<span class="badge b-${esc(r.sensitivity)}">${esc(r.sensitivity)}</span>`:'<span class="muted">—</span>'}</td>
+      <td data-k="category">${esc(r.business_category||'')}</td>
+      <td data-k="pii">${r.contains_personal_data?'<span class="badge b-personal">yes</span>':'<span class="muted">no</span>'}</td>
+      <td data-k="size" class="right">${bytes(r.size_bytes)}</td>
     </tr>`).join('') || '<tr><td colspan="9" class="muted">Nothing uploaded yet.</td></tr>';
 }
 async function showDoc(id){
@@ -696,9 +969,9 @@ async function showDoc(id){
        <b>${esc(p.action||'allow')}</b>${p.rule?` (rule: ${esc(p.rule)})`:''}</p>
     <p class="muted" style="font-size:12px">personal data types: ${esc(r.personal_data_types||'none')}</p>
     <div class="row" style="align-items:flex-start;gap:22px">
-      <div style="flex:1"><h3>Technical</h3><div class="log">${
+      <div style="flex:1;min-width:min(240px,100%)"><h3>Technical</h3><div class="log">${
         (r.technical||[]).map(t=>esc(t.key)+': '+esc(t.value)).join('\n')||'none'}</div></div>
-      <div style="flex:1"><h3>Entities</h3><div class="log">${
+      <div style="flex:1;min-width:min(240px,100%)"><h3>Entities</h3><div class="log">${
         (r.entities||[]).map(e=>esc(e.entity_type)+'  '+esc(e.entity_value)+'  ×'+e.mentions).join('\n')||'none'}</div></div>
     </div>`;
   $('#docdetail').scrollIntoView({behavior:'smooth'});
@@ -780,14 +1053,14 @@ async function loadInts(){
   $('#intstats').innerHTML=h;
   $('#ints').innerHTML = (d.integrations||[]).map(r=>`
     <tr>
-      <td><b>${esc(r.name)}</b></td>
-      <td class="muted">${esc(r.vendor)}</td>
-      <td>${esc(r.category)}</td>
-      <td><span class="badge b-mode-${esc(r.extraction_mode)}">${esc(r.extraction_mode).replace('_',' ')}</span></td>
-      <td class="muted" style="font-size:11.5px">${esc(r.auth_type)}</td>
-      <td><code>${esc(r.graph_node||'—')}</code></td>
-      <td><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
-      <td class="right"><button class="btn sm ${r.enabled?'danger':'ghost'}"
+      <td data-k="system"><b>${esc(r.name)}</b></td>
+      <td data-k="vendor" class="muted">${esc(r.vendor)}</td>
+      <td data-k="intcategory">${esc(r.category)}</td>
+      <td data-k="route"><span class="badge b-mode-${esc(r.extraction_mode)}">${esc(r.extraction_mode).replace('_',' ')}</span></td>
+      <td data-k="auth" class="muted" style="font-size:11.5px">${esc(r.auth_type)}</td>
+      <td data-k="node"><code>${esc(r.graph_node||'—')}</code></td>
+      <td data-k="intstatus"><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
+      <td data-k="action" class="right"><button class="btn sm ${r.enabled?'danger':'ghost'}"
         onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button></td>
     </tr>`).join('');
 }
@@ -799,16 +1072,39 @@ async function toggleInt(id,en){
 }
 
 /* ------------------------------------------------------------------- audit */
+/* The ledger is column aligned with padding characters, which makes a line about
+   90 characters wide. On a 320px phone that is roughly 620px, so the two fields
+   an auditor actually wants — the action and its outcome — sat off the right
+   hand edge of a box you had to scroll sideways to read.
+
+   Alignment is worth paying for on a wide screen and worth nothing on a narrow
+   one, where there is no second column to align to. So the padding is dropped
+   below the breakpoint and each field takes its own line. Same data, same
+   order, same source; only the shape of the record changes. */
+const NARROW = window.matchMedia('(max-width:880px)');
+function auditRecord(e){
+  const actor = `${e.actor_kind||'?'} · ${e.actor_label||e.actor_id||'?'}`;
+  if(NARROW.matches){
+    return `${e.seq}  ${String(e.ts).replace('T',' ').slice(0,19)}  ${e.scope||'-'}\n`
+         + `   ${actor}\n`
+         + `   ${e.action||''} → ${e.outcome||'-'}`
+         + (e.detail ? `\n   ${e.detail}` : '');
+  }
+  return `${String(e.seq).padStart(4)}  ${e.ts}  ${String(e.scope||'-').padEnd(7)} \n      ${String(e.actor_kind||'?').padEnd(9)} ${String(e.actor_label||e.actor_id||'?').padEnd(38)} \n      ${String(e.action||'').padEnd(30)} ${(e.outcome||'').padEnd(9)} ${e.detail||''}`;
+}
 async function loadAudit(){
   const d = await api('/api/audit?limit=200');
   const i = d.integrity||{};
   $('#chain').innerHTML = i.intact
     ? `<div class="chain ok">✔ intact — ${i.entries} entries verified by recomputation</div>`
     : `<div class="chain bad">✕ BROKEN at seq ${i.broken_at_seq}</div>`;
-  $('#auditlog').textContent = (d.entries||[]).map(e =>
-    `${String(e.seq).padStart(4)}  ${e.ts}  ${String(e.scope||'-').padEnd(7)} \n      ${String(e.actor_kind||'?').padEnd(9)} ${String(e.actor_label||e.actor_id||'?').padEnd(38)} \n      ${String(e.action||'').padEnd(30)} ${(e.outcome||'').padEnd(9)} ${e.detail||''}`
-  ).join('\n');
+  $('#auditlog').textContent = (d.entries||[]).map(auditRecord).join('\n');
 }
+/* Rotating a phone crosses the breakpoint, and a ledger rendered for the other
+   shape would sit there looking wrong until the tab was reopened. */
+NARROW.addEventListener('change', () => {
+  if($('#audit').classList.contains('active')) loadAudit();
+});
 
 loadDocs(); loadStats();
 if(location.hash.length>1) showTab(location.hash.slice(1));
