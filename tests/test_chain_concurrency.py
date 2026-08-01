@@ -1,7 +1,11 @@
 """Can concurrent writers fork the chain? The old design could. Prove this one cannot."""
 import multiprocessing as mp, os, sys, threading
 sys.path.insert(0, "/srv")
-os.environ.setdefault("LEDGER_PATH", "/data/ledger/fork_test.db")
+# MUST be an assignment, not setdefault: the image already sets LEDGER_PATH, so
+# setdefault was a no op and this suite appended 600 stress rows straight into
+# the PRODUCTION chain. Append only means that cannot be undone, which is the
+# point of the chain and was a good reminder to get this right.
+os.environ["LEDGER_PATH"] = "/data/ledger/fork_test.db"
 from app import ledger
 
 def burst(tag, n=60):
@@ -10,6 +14,8 @@ def burst(tag, n=60):
                       actor=ledger.Actor("system", f"w-{tag}", f"writer {tag}"))
 
 if __name__ == "__main__":
+    assert ledger.LEDGER_PATH.endswith("fork_test.db"), (
+        f"refusing to run: this would write to {ledger.LEDGER_PATH}")
     try: os.remove(os.environ["LEDGER_PATH"])
     except OSError: pass
     for suffix in ("-wal", "-shm"):

@@ -119,6 +119,31 @@ If the model is unreachable after a reboot the app still comes up and the
 pipeline **fails closed**: every document classifies as `confidential` with
 `contains_personal_data: true` rather than being wrongly cleared.
 
+## The first thing a visitor sees
+
+A three step tour, because the product is genuinely three steps and a governance
+layer that needs prose before it can be used has already lost the room.
+
+| Step | Says |
+|---|---|
+| 1. Bring what you already have | Any format, and **nothing is trusted on arrival**: everything lands in quarantine where no question reaches it |
+| 2. It sorts itself out, under your rules | A local model labels it, your own written policy decides, and the only route out of quarantine runs through both |
+| 3. Ask it anything, from Claude | No migration, approved sources only, every call recorded before it is answered |
+
+The figures on step 3 are read from **this** corpus at open time, not written by
+a copywriter. A number baked into an explainer is wrong the first time somebody
+uploads a file, and a governance product that misstates its own counts on the
+front page has a credibility problem before anyone reaches the audit tab.
+
+Shown once, then it gets out of the way: dismissal is remembered, a deep link
+like `#documents` skips it entirely because that visitor already knows where they
+are going, and `How it works` in the header replays it. `#tour-2` opens it at a
+chosen step, which is what you want when demonstrating one part.
+
+Verified over the DevTools protocol: first visit shows it, Next and the arrow
+keys advance, the live figures resolve, dismissal persists across a reload, deep
+links skip it, `#tour-2` lands on step 2, and the header link replays it.
+
 ## The governance model
 
 **Nothing is queryable until it has been classified and has passed the client's

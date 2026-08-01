@@ -39,8 +39,15 @@ against `http://localhost:8123` rather than the public host if the corpus is
 staged for a demo.
 
 **`test_chain_concurrency.py` writes to its own ledger file**
-(`/data/ledger/fork_test.db`) so it cannot disturb the real chain. Delete that
-file afterwards; the suite does not, deliberately, so the result can be inspected.
+(`/data/ledger/fork_test.db`) so it cannot disturb the real chain. It now asserts
+that before it runs, and refuses to start otherwise.
+
+It did not always. The first version used `os.environ.setdefault`, and the image
+already sets `LEDGER_PATH`, so the guard was a no op and the suite appended 600
+`stress.append` rows into the production chain. They are still there, correctly
+attributed to `w-t0` through `w-p3`, because **an append only chain means you do
+not delete**. Removing them would have been the one action the chain exists to
+make detectable. The lesson is in the code comment; the rows are the receipt.
 
 ## How the OAuth client in these tests is built
 
