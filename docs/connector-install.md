@@ -40,8 +40,12 @@ For PFG that is already the difference between seventy actions and one.
 
 ## The file route, which is better than a button
 
-Asked afterwards: can we hand them a file? For Claude Code, **yes, and it is the
-strongest install mechanism available.**
+Asked afterwards: can we hand them a file? For Claude Code, **yes**. For the
+audience that matters here, **no**, and it is worth being clear about why this
+section exists at all: the mechanism was found first and the justification came
+afterwards. Claude Code is four premium licences in IT. The twelve directorates
+are on the web app, which reads no file. This is a footnote that was briefly
+mistaken for an answer.
 
 `managed-mcp.json` is read from a system path and Claude Code then loads **only**
 the servers it names. Pushed by Intune, Group Policy or Jamf, the corpus is simply
@@ -56,11 +60,17 @@ present for every user with no address to find and nothing to add.
 `Download managed-mcp.json` on the Integrations page emits it, and
 `/api/connect/deployment` returns the paths and the caveats.
 
-**The governance side matters more than the convenience.** With that file present
-`claude mcp add` refuses outright: *"enterprise MCP configuration is active and
-has exclusive control over MCP servers"*. For a client whose first ranked defect
-is `Usage IA non gouverné`, with twenty to twenty five people in shadow IT on
-ChatGPT, that is a control, not a deployment detail.
+**What it controls, stated accurately.** With that file present `claude mcp add`
+refuses outright: *"enterprise MCP configuration is active and has exclusive
+control over MCP servers"*. So Claude Code reaches no MCP server the
+administrator has not approved.
+
+I first wrote that this addressed `Usage IA non gouverné` and the twenty five
+people in shadow IT. **That was wrong and it shipped in the UI before it was
+caught.** PFG's shadow IT is thirty five ChatGPT accounts on Planet Fitness
+addresses, people pasting into a browser. This file restricts MCP servers inside
+Claude Code. The two do not touch. It is a real control over one surface used by
+four people, and nothing more.
 
 **It carries no credential, deliberately.** The documentation warns that any user
 on the machine can read the file, and a shared secret would also destroy the point
