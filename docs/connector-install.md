@@ -102,6 +102,24 @@ audit:  mcp.query_corpus.refused   actor: skill route test
 Same policy enforcement, same refusals, same chain, named separately in the
 record. A different door into the identical governed room.
 
+**Tested from a real claude.ai session, and it is blocked by default.** The probe
+returned `403` with `x-deny-reason: host_not_allowed`. That is the sandbox's own
+egress proxy, whose allowlist covers package managers and GitHub only. A valid
+token would fail identically, one layer earlier. So the Skill fallback needs an
+administrator to allow the host under Organization settings, Capabilities,
+network egress. It is an org wide setting change, which is a bigger ask than
+adding the connector.
+
+**My error attribution was wrong and sent the wrong person looking.** The script
+treated any `HTTPError` as proof it had reached the origin, so it reported an
+allowlist denial as "something at the edge rejected this, ours to fix". An
+intercepting proxy answers with a status of its own and at that layer it is
+indistinguishable from the application refusing. The headers are what separate
+them, so attribution now runs on those: `x-deny-reason` or a bare 403 with no
+`cf-ray` means the sandbox blocked it and the owner is an administrator; a
+`cf-ray` means it reached our edge; anything else means it reached the
+application. Verified against a simulated proxy as well as the live path.
+
 **One finding that would have wasted a day.** The first run returned `403` from
 the public URL, and the script reported it as blocked network egress. It was not.
 Cloudflare 403s the literal default agent `Python-urllib/3.x`; every other value

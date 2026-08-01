@@ -106,12 +106,31 @@ def main():
                 print(json.dumps(json.loads(r.read().decode()), indent=2))
                 print("\nREACHABLE. Outbound network from this sandbox works.")
         except urllib.error.HTTPError as e:
-            # Reached the host and was refused. Not a network problem.
+            # An HTTPError does NOT prove we reached the origin. An intercepting
+            # egress proxy answers with a status of its own, and at this layer it
+            # is indistinguishable from the application refusing. The headers are
+            # what tell them apart, so attribute on those rather than on the code.
+            h = {k.lower(): v for k, v in (e.headers or {}).items()}
+            deny = h.get("x-deny-reason", "")
+            if deny or e.code == 403 and not h.get("cf-ray"):
+                raise SystemExit(
+                    f"BLOCKED BEFORE LEAVING THE SANDBOX: HTTP {e.code}"
+                    + (f", x-deny-reason: {deny}" if deny else "") + ".\n"
+                    "This is the sandbox's own egress proxy refusing the host, not "
+                    "the PFG server. The allowlist covers package managers and "
+                    "GitHub; this host is not on it.\n"
+                    "OWNER: an administrator, under Organization settings, "
+                    "Capabilities, network egress. Nothing here can change it, and "
+                    "a valid token would fail the same way one layer earlier.")
+            if h.get("cf-ray"):
+                raise SystemExit(
+                    f"REACHED OUR EDGE AND WAS REFUSED: HTTP {e.code}, "
+                    f"cf-ray {h['cf-ray']}.\n"
+                    "The request left the sandbox and reached Cloudflare, which "
+                    "rejected it. OWNER: us.")
             raise SystemExit(
-                f"REACHED THE HOST BUT WAS REFUSED: HTTP {e.code}.\n"
-                "The network is fine. Something at the edge or the application "
-                "rejected the request, so this is ours to fix, not the "
-                "administrator's.")
+                f"REACHED THE APPLICATION AND WAS REFUSED: HTTP {e.code}.\n"
+                "OWNER: us.")
         except urllib.error.URLError as e:
             # Never got there at all.
             raise SystemExit(
