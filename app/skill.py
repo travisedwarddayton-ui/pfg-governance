@@ -23,6 +23,7 @@ import io
 import zipfile
 
 from . import views
+from .skill_script import SCRIPT
 
 SKILL_NAME = "pfg-governed-corpus"
 
@@ -98,6 +99,33 @@ of art should be quoted as written rather than translated into approximations:
 *Charte IA*, *cloisonnement*, *Usage IA non gouverné*, *TJM*. Translate for the
 user when helpful, but keep the original alongside so it can be found again.
 
+## If the connector is not installed
+
+There is a fallback, and it is a fallback rather than the recommended path.
+`scripts/pfg_query.py` speaks MCP to the same server over plain HTTPS using only
+the standard library. It reaches the **identical** governed corpus: same policy
+enforcement, same audit chain, same refusals. It is a different door into the
+same room, not a way around the controls.
+
+```bash
+python scripts/pfg_query.py probe                      # can this sandbox reach the host
+python scripts/pfg_query.py tools      --token <token>
+python scripts/pfg_query.py catalogue  --token <token>
+python scripts/pfg_query.py sql "SELECT ..." --token <token>
+```
+
+Run `probe` first. It needs no credential, so a failure there means the sandbox's
+network egress is blocked rather than the token being wrong, and those are
+different problems with different owners.
+
+**Ask the user for the token.** Never invent one and never assume a previous
+conversation's. If they do not have one, an administrator generates it on the
+Integrations page of the governance console.
+
+Prefer the connector whenever it is present: it authenticates each person
+individually, so the record names them. A token pasted into a conversation is
+shared, and the audit trail can only name the token.
+
 ## Reference
 
 `REFERENCE.md` in this Skill lists every governed view with its purpose and its
@@ -143,4 +171,5 @@ def build_zip(mcp_url: str) -> bytes:
         z.writestr(f"{SKILL_NAME}/SKILL.md", SKILL_MD)
         z.writestr(f"{SKILL_NAME}/REFERENCE.md",
                    reference_md() + f"\nConnector endpoint: {mcp_url}\n")
+        z.writestr(f"{SKILL_NAME}/scripts/pfg_query.py", SCRIPT)
     return buf.getvalue()

@@ -379,6 +379,30 @@ def connect_deployment(request: Request):
     }
 
 
+@app.get("/api/skill-probe")
+def skill_probe(request: Request, note: str = ""):
+    """Did anything reach us, and from where.
+
+    The instrument for one question only: can code running inside a Claude Skill
+    sandbox open an outbound connection to this host. It returns no corpus data
+    and needs no credential, so a negative result means the network was blocked
+    rather than the token being wrong. Separating those two is the whole point.
+
+    The hit is recorded like any other, with the source address, so the answer is
+    in the audit trail rather than in somebody's recollection.
+    """
+    src = request.client.host if request.client else "unknown"
+    fwd = request.headers.get("x-forwarded-for", "")
+    ua = request.headers.get("user-agent", "")[:200]
+    db.audit("probe.reached", "unknown-caller", None,
+             {"source": src, "x_forwarded_for": fwd, "user_agent": ua,
+              "note": note[:200]}, outcome="reached")
+    return {"reached": True, "seen_from": fwd or src, "user_agent": ua,
+            "at": ledger._utcnow(),
+            "note": "This endpoint returns no corpus data. It exists to prove "
+                    "reachability and nothing else."}
+
+
 @app.get("/api/connect/skill.zip")
 def connect_skill(request: Request):
     """The uploadable Skill.

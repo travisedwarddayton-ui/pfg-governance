@@ -84,6 +84,37 @@ Two limits, stated so nobody rediscovers them:
 * **It suppresses claude.ai connectors** unless `allowAllClaudeAiMcps` is set in a
   managed settings source, which needs Claude Code v2.1.149 or later.
 
+### A Skill can reach the server itself, and it is governed
+
+Tested rather than assumed. `scripts/pfg_query.py` inside the Skill speaks MCP to
+the same server over plain HTTPS with **only the standard library**, because the
+sandbox's default egress is package managers only and anything needing
+`pip install` would fail for an unrelated reason.
+
+It works, and the important result is what it does **not** bypass:
+
+```
+SELECT * FROM documents  ->  refused: 'documents' is not a governed view
+audit:  mcp.query_corpus.refused   actor: skill route test
+        mcp.query_corpus           actor: skill route test
+```
+
+Same policy enforcement, same refusals, same chain, named separately in the
+record. A different door into the identical governed room.
+
+**One finding that would have wasted a day.** The first run returned `403` from
+the public URL, and the script reported it as blocked network egress. It was not.
+Cloudflare 403s the literal default agent `Python-urllib/3.x`; every other value
+passes, including none at all. The script now sets a `User-Agent`, and `probe`
+distinguishes `HTTPError` from `URLError`, because "reached the host and was
+refused" is ours to fix while "could not open a connection" is the
+administrator's. Reporting one as the other sends the wrong person looking.
+
+**The remaining weakness is identity, not plumbing.** This route needs a token
+pasted into a conversation, so the record can only name the token. The connector
+authenticates each person, so it names the person. Prefer the connector; keep
+this for when there is no connector to prefer.
+
 ### MCPB desktop extensions do not apply
 
 Worth ruling out since the name suggests otherwise. MCP Bundles package **local
