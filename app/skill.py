@@ -23,7 +23,7 @@ import io
 import zipfile
 
 from . import views
-from .skill_script import SCRIPT
+from .skill_script import script_for
 
 SKILL_NAME = "pfg-governed-corpus"
 
@@ -171,5 +171,6 @@ def build_zip(mcp_url: str) -> bytes:
         z.writestr(f"{SKILL_NAME}/SKILL.md", SKILL_MD)
         z.writestr(f"{SKILL_NAME}/REFERENCE.md",
                    reference_md() + f"\nConnector endpoint: {mcp_url}\n")
-        z.writestr(f"{SKILL_NAME}/scripts/pfg_query.py", SCRIPT)
+        z.writestr(f"{SKILL_NAME}/scripts/pfg_query.py",
+                   script_for(mcp_url.rsplit("/mcp", 1)[0]))
     return buf.getvalue()

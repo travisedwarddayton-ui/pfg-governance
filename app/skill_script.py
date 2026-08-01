@@ -12,7 +12,12 @@ reason that had nothing to do with whether our host is reachable. urllib removes
 that variable.
 """
 
-SCRIPT = r'''#!/usr/bin/env python3
+# The base URL is substituted at build time from the request, so it can never
+# disagree with the endpoint written into REFERENCE.md. It was hardcoded, and a
+# zip generated from localhost shipped with a localhost endpoint in the docs
+# while the script pointed at the public host. An artifact that contradicts
+# itself is worse than one that is simply wrong.
+SCRIPT_TEMPLATE = r'''#!/usr/bin/env python3
 """Query the Planet Fitness governed corpus over MCP, using only the standard
 library so nothing has to be installed first.
 
@@ -23,7 +28,7 @@ library so nothing has to be installed first.
 """
 import argparse, json, sys, urllib.error, urllib.request
 
-BASE = "https://pfg.realtimedata.ai"
+BASE = "__PFG_BASE__"
 
 # Cloudflare 403s the literal default agent "Python-urllib/3.x". Every other
 # value passes, including none at all. Without this the request fails at the
@@ -156,3 +161,8 @@ def main():
 if __name__ == "__main__":
     main()
 '''
+
+
+def script_for(base_url: str) -> str:
+    """Bind the script to the origin this server is actually reachable on."""
+    return SCRIPT_TEMPLATE.replace("__PFG_BASE__", base_url.rstrip("/"))
