@@ -1178,38 +1178,23 @@ async function loadClaude(){
         ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something.')}
       </div>
     </details>
-    <details class="cmore"><summary>Deploy it as a file, so nobody adds anything</summary>
-      <div class="cb" style="margin:10px 0 10px">Claude Code reads
-        <code>managed-mcp.json</code> from a system path and loads <b>only</b> the servers
-        it names. Push it with Intune, Group Policy or Jamf and the corpus is simply there
-        for everyone, with no URL to find and nothing to add. <b>then <code>claude mcp add</code>
-        refuses</b>, so Claude Code can reach no MCP server you have not approved.
-        <b>Claude Code only</b>, which here means the four premium licences in IT. The
-        web app reads no file and this does nothing about it, so for the twelve
-        directorates the answer is the organisation connector above.</div>
-      <div class="row" style="margin-bottom:10px">
-        <a class="btn sm" href="/api/connect/managed-mcp.json" download>Download managed-mcp.json</a>
-        <span class="cb">No credential inside, on purpose. Every person authenticates as
-          themselves, so the record names them and not the file.</span>
-      </div>
-      <div id="deploypaths"></div>
-    </details>
-    <details class="cmore"><summary>Claude Code by hand, for the four premium licences in IT</summary>
-      <div class="cb" style="margin:10px 0 8px">Interactive. Adds the server, then
-        <code>/mcp</code> in a session runs the browser sign in.</div>
+    <!-- Everything below is developer tooling. Nobody in the twelve directorates
+         uses Claude Code, so it is one folded footnote rather than three sections
+         competing with the answer. -->
+    <details class="cmore"><summary>Developer tooling, for the four Claude Code licences</summary>
+      <div class="cb" style="margin:10px 0 8px">Not for the directorates: none of them
+        use Claude Code. Kept because IT does, and because a deployment script might.</div>
       <div class="urlbox">
         <code>${esc(c.cli)}</code>
         <button class="btn sm ghost" onclick="copy('${c.cli.replace(/'/g,"\\'")}','Command')">Copy</button>
       </div>
-      <div class="cb" style="margin:16px 0 8px"><b style="color:var(--ink)">Unattended.</b>
-        Claude Code takes a fixed credential at add time instead of a browser sign in,
-        so this one line installs and authenticates in a single step with no human in
-        the loop. That makes it the one path an agent or a deployment script can run
-        end to end.</div>
-      <div class="row">
-        <button class="btn sm" onclick="agentToken()">Generate install command</button>
-        <span class="cb">Issues a revocable 90 day token, named separately in the record.</span>
+      <div class="row" style="margin-top:12px">
+        <a class="btn sm ghost" href="/api/connect/managed-mcp.json" download>managed-mcp.json</a>
+        <button class="btn sm ghost" onclick="agentToken()">Unattended install command</button>
+        <span class="cb">Pushed by Intune or Jamf, Claude Code loads only the servers you
+          approve. The web app reads no file.</span>
       </div>
+      <div id="deploypaths"></div>
       <div id="agenttok"></div>
     </details>
     ${c.clients.length ? `<div class="cclients">Registered: ` + c.clients.map(x =>
