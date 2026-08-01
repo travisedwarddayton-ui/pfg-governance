@@ -240,7 +240,17 @@ Settings, Connectors, Add custom connector, paste the URL. No install link schem
 is documented, and inventing one would have produced a button that silently did
 half a job. So the panel does the two things that ARE ours to do:
 
-**One button: `Connect to Claude`.** It writes the address to the clipboard, opens
+**On Enterprise it is one paste in total, not one per person.** An Owner adds the
+connector once under Admin settings, and it then appears in every colleague's
+connector list; they click Connect and never see an address. For PFG that is one
+action by IT covering seventy people, so the panel leads with the two audiences
+rather than handing everyone the same URL. Their own corpus says why this is the
+right framing: `Claude Code Enterprise (4 licences premium)` is IT only, while
+`IT + Marketing : Claude` and `Finance (Simon) : Claude + Power BI` are the web
+app, and Pareto initiative 3 names Claude Enterprise across twelve departments.
+Claude Code is a footnote for four people, not the path.
+
+**The administrator's button: `Add for the organisation`.** It writes the address to the clipboard, opens
 Claude at the exact dialog, and tells you the single keystroke to press. The paste
 itself cannot be removed, because Anthropic publishes no API and no install link
 for writing a connector into an account. Everything around it has been. If the
