@@ -381,6 +381,8 @@ not tidiness here, it is the thing that makes policy as data work at all.
 | `app/embed.py` | embeddings in DuckDB via the vss extension |
 | `app/integrations.py` | registry of every PFG system with its planned extraction node |
 | `app/extractors.py` | deterministic per format extraction |
+| `app/ledger.py` | SQLite, WAL, the system of record: chain, exclusions, object outbox, erasures |
+| `tests/` | the suites actually run before each claim above was written. See `tests/README.md` |
 
 ## Deliberate choices
 
