@@ -484,6 +484,28 @@ body.locked{overflow:hidden}
   #intro h2{font-size:20px;margin-bottom:8px}
   #intro .say{margin-bottom:14px}
 }
+/* ------------------------------------------------------------ connect claude */
+.cstat{padding:11px 14px;border-radius:9px;font-size:13px;margin-bottom:13px;line-height:1.5}
+.cstat.ok{background:var(--ok-bg);color:var(--ok)}
+.cstat.ok b{color:var(--ok)}
+.cstat.wait{background:var(--panel-2);color:var(--muted);display:flex;align-items:center;gap:9px}
+.cstat.warn{background:var(--warn-bg);color:var(--warn)}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid #CFCFDB;
+  border-top-color:var(--accent);animation:sp .8s linear infinite;flex-shrink:0}
+@keyframes sp{to{transform:rotate(360deg)}}
+.urlbox{display:flex;align-items:center;gap:10px;background:var(--panel-2);
+  border:1px solid var(--line);border-radius:9px;padding:9px 9px 9px 13px;flex-wrap:wrap}
+.urlbox code{flex:1;background:none;border:none;padding:0;font-size:13px;color:var(--ink);
+  word-break:break-all}
+.csteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+.cstep{display:flex;gap:11px;align-items:flex-start}
+.cn{width:23px;height:23px;border-radius:50%;background:var(--accent);color:#fff;flex-shrink:0;
+  display:grid;place-items:center;font-size:11.5px;font-weight:800}
+.ct{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px}
+.cb{font-size:12px;color:var(--muted);line-height:1.5}
+.cmore{margin-top:15px} .cmore summary{cursor:pointer;font-size:12.5px;color:var(--accent);font-weight:650}
+.cclients{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);
+  font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -712,7 +734,16 @@ body.locked{overflow:hidden}
 <section id="integrations">
   <h2>Integrations</h2>
   <p class="lede">Every system PFG runs. Each one names the LangGraph extraction node that will
-     pull from it, so a connector ships by adding a node, never by editing the pipeline.</p>
+     pull from it, so a connector ships by adding a node, never by editing the pipeline.
+     <b>Claude is the one that is live today</b>, and you can connect it yourself below.</p>
+
+  <!-- The live one gets its own panel. A "planned" toggle next to a working
+       connection would understate the only integration that actually runs. -->
+  <div class="card" id="claudecard">
+    <h3>Connect Claude</h3>
+    <div id="claudepane"></div>
+  </div>
+
   <div class="card"><h3>Coverage</h3><div id="intstats" class="stat"></div></div>
   <div class="card">
     <h3>Systems</h3>
@@ -826,6 +857,7 @@ function showTab(name){
   if(name==='documents'){ loadDocs(); loadStats(); }
   if(name==='policies') loadRules();
   if(name==='integrations') loadInts();
+  watchClaude(name==='integrations');
   if(name==='audit') loadAudit();
 }
 function routeHash(){
@@ -846,6 +878,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if(b.dataset.tab==='documents'){ loadDocs(); loadStats(); }
   if(b.dataset.tab==='policies') loadRules();
   if(b.dataset.tab==='integrations') loadInts();
+  watchClaude(b.dataset.tab==='integrations');
   if(b.dataset.tab==='audit') loadAudit();
 });
 
@@ -1044,7 +1077,90 @@ async function bulk(active){
 
 /* ------------------------------------------------------------ integrations */
 
+/* ------------------------------------------------------- connect claude
+   There is no API to install a connector into somebody's claude.ai account:
+   the documented flow is manual. So this does the two things that ARE ours.
+   It hands over the exact values with nothing to transcribe, and it watches
+   for the connection to arrive, because the usual failure is not the paste,
+   it is not knowing whether the paste worked. */
+let claudePoll = null, claudeState = null;
+
+function copy(text, label){
+  navigator.clipboard.writeText(text)
+    .then(()=>toast(`${label} copied.`))
+    .catch(()=>toast('Copy failed. Select the text and copy it by hand.'));
+}
+
+async function loadClaude(){
+  let c;
+  try{ c = await api('/api/connect/claude'); }catch(e){ return; }
+  claudeState = c;
+  if($('#ints').children.length) paintClaudeRow();
+  const step = (n,t,b) => `<div class="cstep"><div class="cn">${n}</div>
+      <div><div class="ct">${t}</div><div class="cb">${b}</div></div></div>`;
+
+  const status = c.connected
+    ? `<div class="cstat ok"><b>Connected.</b> ${esc(c.connected_names.join(', '))}
+         &middot; ${c.calls} call${c.calls===1?'':'s'} recorded
+         ${c.last_call ? '&middot; last ' + esc(String(c.last_call.ts)).replace('T',' ').slice(0,19) : ''}</div>`
+    : `<div class="cstat wait"><span class="spin"></span>
+         Waiting for a connector. This panel updates by itself the moment one arrives.</div>`;
+
+  const warn = c.public ? '' :
+    `<div class="cstat warn">This is a local address. Claude connects from Anthropic's
+       cloud, so it needs the public HTTPS URL to reach this server.</div>`;
+
+  $('#claudepane').innerHTML = `
+    ${status}${warn}
+    <div class="urlbox">
+      <code id="mcpurl">${esc(c.mcp_url)}</code>
+      <button class="btn sm" onclick="copy('${c.mcp_url}','MCP URL')">Copy URL</button>
+    </div>
+    <div class="csteps">
+      ${step(1,'Copy the URL above','It is the only value you need. Leave the OAuth Client ID blank: this server registers Claude automatically.')}
+      ${step(2,'Open Claude and add it',
+        `<a href="${c.claude_dialog}" target="_blank" rel="noopener">Settings, Connectors, Add custom connector</a>.
+         Paste the URL and click Add. On Team and Enterprise an Owner adds it once under
+         Admin settings, then everyone else just clicks Connect.`)}
+      ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something, and the answer appears above.')}
+    </div>
+    <details class="cmore"><summary>Claude Code instead</summary>
+      <div class="urlbox" style="margin-top:10px">
+        <code>${esc(c.cli)}</code>
+        <button class="btn sm ghost" onclick="copy('${c.cli.replace(/'/g,"\\'")}','Command')">Copy</button>
+      </div></details>
+    ${c.clients.length ? `<div class="cclients">Registered: ` + c.clients.map(x =>
+        `<span class="badge ${x.live_tokens?'b-ready':'b-quarantined'}">${esc(x.client_name)}${
+          x.registrations>1?' &times;'+x.registrations:''}${x.live_tokens?'':' (no live token)'}</span>`
+        ).join(' ') +
+      ` <button class="btn xs ghost" onclick="resetClaude()">Revoke all</button></div>` : ''}`;
+}
+
+function paintClaudeRow(){
+  const cell = document.querySelector('#ints tr[data-claude] td[data-k="intstatus"]');
+  if(!cell || !claudeState) return;
+  cell.innerHTML = claudeState.connected
+    ? '<span class="badge b-ready">connected</span>'
+    : '<span class="badge b-held">ready to connect</span>';
+}
+
+async function resetClaude(){
+  if(!confirm('Revoke every connector token? Claude will have to authorise again.')) return;
+  const r = await api('/api/connect/claude',{method:'POST'});
+  toast(`${r.revoked} token(s) revoked. The registrations stay in the record.`);
+  loadClaude();
+}
+
+function watchClaude(on){
+  // Null the handle, not just the timer. Leaving a stale id behind meant nothing
+  // could tell whether the panel was still watching, which is the one question
+  // this function exists to answer.
+  clearInterval(claudePoll); claudePoll = null;
+  if(on) claudePoll = setInterval(loadClaude, 4000);
+}
+
 async function loadInts(){
+  loadClaude();
   const d = await api('/api/integrations');
   const s = d.summary||{};
   const cell=(n,l)=>`<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
@@ -1052,7 +1168,7 @@ async function loadInts(){
   Object.entries(s.by_mode||{}).forEach(([k,v])=>h+=cell(v,k.replace('_',' ')));
   $('#intstats').innerHTML=h;
   $('#ints').innerHTML = (d.integrations||[]).map(r=>`
-    <tr>
+    <tr${r.name==='Claude'?' data-claude':''}>
       <td data-k="system"><b>${esc(r.name)}</b></td>
       <td data-k="vendor" class="muted">${esc(r.vendor)}</td>
       <td data-k="intcategory">${esc(r.category)}</td>
@@ -1060,9 +1176,12 @@ async function loadInts(){
       <td data-k="auth" class="muted" style="font-size:11.5px">${esc(r.auth_type)}</td>
       <td data-k="node"><code>${esc(r.graph_node||'—')}</code></td>
       <td data-k="intstatus"><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
-      <td data-k="action" class="right"><button class="btn sm ${r.enabled?'danger':'ghost'}"
-        onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button></td>
+      <td data-k="action" class="right">${r.name==='Claude'
+        ? `<button class="btn sm" onclick="$('#claudecard').scrollIntoView({behavior:'smooth'})">Connect</button>`
+        : `<button class="btn sm ${r.enabled?'danger':'ghost'}"
+             onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button>`}</td>
     </tr>`).join('');
+  paintClaudeRow();
 }
 async function toggleInt(id,en){
   const fd=new FormData(); fd.append('enabled',en);

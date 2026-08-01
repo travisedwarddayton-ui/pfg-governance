@@ -228,6 +228,42 @@ needs it disabled is a layout that is broken.
 The desktop layout is unchanged, checked at 900, 1024, 1280 and 1440: single row
 header, real tables, nine columns, and the padded ledger exactly as before.
 
+## Connecting Claude, self service
+
+The Integrations page carries a **Connect Claude** panel, because Claude is the
+one integration on that registry of thirty two that actually runs today and a
+`planned` toggle beside it would have understated it.
+
+**There is no API to install a connector into someone's claude.ai account.** The
+[documented flow](https://claude.com/docs/connectors/custom/remote-mcp) is manual:
+Settings, Connectors, Add custom connector, paste the URL. No install link scheme
+is documented, and inventing one would have produced a button that silently did
+half a job. So the panel does the two things that ARE ours to do:
+
+1. **Hands over the exact values with nothing to transcribe.** The MCP URL with a
+   copy button, resolved from the request so it is the public HTTPS address when
+   reached publicly and warns you when it is not, since Claude connects from
+   Anthropic's cloud and cannot reach a local address. Plus the Claude Code one
+   liner, and a deep link to `claude.ai/settings/connectors?modal=add-custom-connector`
+   which opens the dialog directly. It does **not** carry the URL: no documented
+   parameter does that.
+2. **Watches for the connection to arrive.** The panel polls while it is open and
+   flips to `Connected` naming the client, the call count and the time of the last
+   call. This is the part that matters, because the usual failure is not the paste,
+   it is not knowing whether the paste worked.
+
+The Team and Enterprise path is called out separately, because it differs: an
+Owner adds the connector once under Admin settings and everyone else then clicks
+Connect. That is PFG's case.
+
+The Claude row in the table below reports `connected` or `ready to connect` from
+that same live check rather than the registry's `planned`, which would be false
+while a live token exists.
+
+`Revoke all` revokes tokens without deleting them. A token that was used is part
+of the record of who reached this corpus, and deleting it would remove evidence
+to tidy a screen.
+
 ## The governance model
 
 **Nothing is queryable until it has been classified and has passed the client's

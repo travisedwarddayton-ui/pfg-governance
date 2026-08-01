@@ -231,6 +231,70 @@ def document_erase(doc_id: str, reason: str = Form(""),
         raise HTTPException(404, "not found")
 
 
+@app.post("/api/connect/claude")
+def connect_claude_reset():
+    """Forget every registered connector, so a demo can be run again cleanly.
+
+    Revokes tokens rather than deleting them: a token that was used is part of
+    the record of who reached this corpus, and deleting it would remove evidence
+    to tidy a screen.
+    """
+    n = db.q("SELECT count(*) AS n FROM oauth_tokens WHERE NOT revoked")[0]["n"]
+    db.execute("UPDATE oauth_tokens SET revoked = TRUE")
+    db.audit("oauth.revoke_all", "admin", None, {"tokens_revoked": n},
+             outcome="revoked")
+    return {"revoked": n}
+
+
+@app.get("/api/connect/claude")
+def connect_claude(request: Request):
+    """Everything needed to self serve the Claude connection, and whether it worked.
+
+    There is no API to install a connector into somebody's claude.ai account.
+    The documented flow is manual: Settings, Connectors, Add custom connector,
+    paste the URL. So this endpoint does the two things that ARE ours to do.
+    It hands over the exact values with nothing to transcribe, and it reports
+    whether a connector has actually arrived, because the usual failure is not
+    the paste, it is not knowing whether the paste worked.
+    """
+    base = oauth.base_url(request)
+    url = base + "/mcp/"
+
+    # Grouped by name, not one row per registration. claude.ai registers afresh
+    # on every reconnect, so a per registration list is fourteen identical
+    # badges saying "Claude" and tells the operator nothing.
+    clients = db.q("""SELECT c.client_name,
+                             count(DISTINCT c.client_id) AS registrations,
+                             count(t.token) FILTER (WHERE t.kind='access'
+                                   AND NOT t.revoked) AS live_tokens,
+                             max(c.created_at) AS last_registered
+                      FROM oauth_clients c
+                      LEFT JOIN oauth_tokens t USING (client_id)
+                      GROUP BY c.client_name
+                      ORDER BY max(c.created_at) DESC""")
+    connected = [c for c in clients if c["live_tokens"]]
+
+    calls = ledger.entries(limit=1, action_prefix="mcp.")
+    n_calls = db.q("""SELECT count(*) AS n FROM ledger.audit_log
+                      WHERE action LIKE 'mcp.%'""")[0]["n"]
+
+    return {
+        "mcp_url": url,
+        # Opens claude.ai straight at the Add custom connector dialog. It does
+        # NOT carry the URL: no documented parameter does that, and inventing
+        # one would produce a button that silently does half a job.
+        "claude_dialog": "https://claude.ai/settings/connectors?modal=add-custom-connector",
+        "cli": f"claude mcp add --scope user --transport http pfg {url}",
+        "oauth": {"dcr": True, "client_id_required": False},
+        "clients": clients,
+        "connected": bool(connected),
+        "connected_names": [c["client_name"] for c in connected],
+        "calls": n_calls,
+        "last_call": (calls[0] if calls else None),
+        "public": base.startswith("https://"),
+    }
+
+
 @app.get("/api/ledger")
 def ledger_state():
     """What the ledger knows: chain integrity, pending object intents, erasures."""
