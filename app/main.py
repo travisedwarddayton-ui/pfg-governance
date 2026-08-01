@@ -353,7 +353,8 @@ def managed_mcp(request: Request, exclusive: bool = True):
     payload = json.dumps(body, indent=2) + "\n"
     return Response(
         content=payload, media_type="application/json",
-        headers={"Content-Disposition": 'attachment; filename="managed-mcp.json"'})
+        headers={"Content-Disposition": 'attachment; filename="managed-mcp.json"',
+                 "Cache-Control": "no-store, max-age=0"})
 
 
 @app.get("/api/connect/deployment")
@@ -415,7 +416,10 @@ def connect_skill(request: Request):
     data = skill.build_zip(oauth.base_url(request) + "/mcp/")
     return Response(content=data, media_type="application/zip",
                     headers={"Content-Disposition":
-                             f'attachment; filename="{skill.SKILL_NAME}.zip"'})
+                             f'attachment; filename="{skill.SKILL_NAME}.zip"',
+                             # Generated per request from the live catalogue.
+                             # Cloudflare cached this and served a stale build.
+                             "Cache-Control": "no-store, max-age=0"})
 
 
 @app.get("/api/ledger")
