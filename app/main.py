@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (config, db, embed, graph, integrations, ledger, llm, oauth, policy,
-               storage, views)
+               skill, storage, views)
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -377,6 +377,21 @@ def connect_deployment(request: Request):
             "in a managed settings source.",
         ],
     }
+
+
+@app.get("/api/connect/skill.zip")
+def connect_skill(request: Request):
+    """The uploadable Skill.
+
+    It does NOT connect to anything, and its first line says so. A Skill is
+    instructions and files; it teaches Claude how to use the corpus properly once
+    an administrator has added the connector. Uploaded per user under Settings,
+    Skills, because claude.ai has no org wide distribution for custom Skills.
+    """
+    data = skill.build_zip(oauth.base_url(request) + "/mcp/")
+    return Response(content=data, media_type="application/zip",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="{skill.SKILL_NAME}.zip"'})
 
 
 @app.get("/api/ledger")
