@@ -2,6 +2,7 @@
 endpoint, all in one process so the whole thing is a single container."""
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import shutil
@@ -320,6 +321,62 @@ def connect_agent_token(request: Request, label: str = Form("Agent install"),
         "type": "http", "url": url,
         "headers": {"Authorization": f"Bearer {res['token']}"}}}}
     return res
+
+
+MANAGED_PATHS = {
+    "Windows (Intune, Group Policy)": r"C:\Program Files\ClaudeCode\managed-mcp.json",
+    "macOS (Jamf, configuration profile)": "/Library/Application Support/ClaudeCode/managed-mcp.json",
+    "Linux and WSL": "/etc/claude-code/managed-mcp.json",
+}
+
+
+@app.get("/api/connect/managed-mcp.json")
+def managed_mcp(request: Request, exclusive: bool = True):
+    """The file an administrator deploys. Nobody adds anything by hand.
+
+    Claude Code reads `managed-mcp.json` from a system path and loads ONLY the
+    servers it defines. Pushed by Intune, Group Policy, Jamf or any fleet tool,
+    the corpus is simply present for every user, and `claude mcp add` refuses.
+
+    Deliberately carries NO credential. The documentation is explicit that any
+    user on the machine can read this file, and a shared secret in it would also
+    destroy the one thing the ledger is for: every person authenticates as
+    themselves, so the record names them rather than naming the file.
+
+    Two limits worth stating plainly rather than discovering later. It is Claude
+    Code only; claude.ai on the web reads no file, and the organisation connector
+    in the admin console is its equivalent. And exclusive control suppresses
+    claude.ai connectors unless `allowAllClaudeAiMcps` is set in managed settings.
+    """
+    url = oauth.base_url(request) + "/mcp/"
+    body = {"mcpServers": {"pfg-governed-corpus": {"type": "http", "url": url}}}
+    payload = json.dumps(body, indent=2) + "\n"
+    return Response(
+        content=payload, media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="managed-mcp.json"'})
+
+
+@app.get("/api/connect/deployment")
+def connect_deployment(request: Request):
+    """What the administrator needs to know to deploy that file."""
+    url = oauth.base_url(request) + "/mcp/"
+    return {
+        "file": {"mcpServers": {"pfg-governed-corpus": {"type": "http", "url": url}}},
+        "paths": MANAGED_PATHS,
+        "download": "/api/connect/managed-mcp.json",
+        "notes": [
+            "Claude Code only. claude.ai on the web reads no file: there the "
+            "equivalent is adding the connector once in the admin console.",
+            "Loads ONLY the servers in this file, and `claude mcp add` then "
+            "refuses with an enterprise policy error. That is a governance "
+            "control in its own right, not a side effect.",
+            "Carries no credential on purpose. Any user on the machine can read "
+            "the file, and a shared secret would make the record name the file "
+            "instead of the person.",
+            "Suppresses claude.ai connectors unless allowAllClaudeAiMcps is set "
+            "in a managed settings source.",
+        ],
+    }
 
 
 @app.get("/api/ledger")

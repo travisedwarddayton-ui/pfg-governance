@@ -1125,6 +1125,12 @@ async function loadClaude(){
     `<div class="cstat warn">This is a local address. Claude connects from Anthropic's
        cloud, so it needs the public HTTPS URL to reach this server.</div>`;
 
+  // The panel re-renders on every poll. Without this, a section the operator
+  // opened snaps shut under them four seconds later, which is maddening while
+  // they are reading a deployment path.
+  const wasOpen = new Set([...document.querySelectorAll('#claudepane details')]
+    .filter(d => d.open).map(d => d.querySelector('summary')?.textContent.trim()));
+
   // TWO AUDIENCES, and conflating them was the mistake.
   //
   // On Team and Enterprise the connector is added ONCE by an Owner and then
@@ -1172,7 +1178,22 @@ async function loadClaude(){
         ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something.')}
       </div>
     </details>
-    <details class="cmore"><summary>Claude Code, for the four premium licences in IT</summary>
+    <details class="cmore"><summary>Deploy it as a file, so nobody adds anything</summary>
+      <div class="cb" style="margin:10px 0 10px">Claude Code reads
+        <code>managed-mcp.json</code> from a system path and loads <b>only</b> the servers
+        it names. Push it with Intune, Group Policy or Jamf and the corpus is simply there
+        for everyone, with no URL to find and nothing to add. <b>then <code>claude mcp add</code>
+        refuses</b>, which for an estate with twenty five people in shadow IT is a control
+        rather than a side effect. Claude Code only: the web app reads no file, and its
+        equivalent is the organisation connector above.</div>
+      <div class="row" style="margin-bottom:10px">
+        <a class="btn sm" href="/api/connect/managed-mcp.json" download>Download managed-mcp.json</a>
+        <span class="cb">No credential inside, on purpose. Every person authenticates as
+          themselves, so the record names them and not the file.</span>
+      </div>
+      <div id="deploypaths"></div>
+    </details>
+    <details class="cmore"><summary>Claude Code by hand, for the four premium licences in IT</summary>
       <div class="cb" style="margin:10px 0 8px">Interactive. Adds the server, then
         <code>/mcp</code> in a session runs the browser sign in.</div>
       <div class="urlbox">
@@ -1195,6 +1216,10 @@ async function loadClaude(){
           x.registrations>1?' &times;'+x.registrations:''}${x.live_tokens?'':' (no live token)'}</span>`
         ).join(' ') +
       ` <button class="btn xs ghost" onclick="resetClaude()">Revoke all</button></div>` : ''}`;
+  document.querySelectorAll('#claudepane details').forEach(d => {
+    if(wasOpen.has(d.querySelector('summary')?.textContent.trim())) d.open = true;
+  });
+  loadDeployPaths();
 }
 
 /* The single action, as close to one button as the platform allows.
@@ -1237,6 +1262,24 @@ async function startConnect(){
     await loadClaude();
     if(claudeState && claudeState.connected){ watchClaude(true); toast('Claude connected.'); }
   }, 2000);
+}
+
+/* Fetched once and cached, then painted after every panel render. The panel
+   re-renders on each poll, so re-fetching static deployment paths four times a
+   minute would be pure waste. */
+let deployInfo = null;
+
+async function loadDeployPaths(){
+  const el = $('#deploypaths');
+  if(!el) return;
+  if(!deployInfo){
+    try{ deployInfo = await api('/api/connect/deployment'); }catch(e){ return; }
+  }
+  el.innerHTML = Object.entries(deployInfo.paths).map(([os, path]) =>
+      `<div class="urlbox" style="margin-bottom:7px"><span class="cb"
+         style="min-width:230px">${esc(os)}</span><code style="font-size:11.5px">${esc(path)}</code></div>`
+    ).join('') +
+    `<ul style="margin-top:10px">${deployInfo.notes.map(n=>`<li class="cb">${esc(n)}</li>`).join('')}</ul>`;
 }
 
 async function agentToken(){

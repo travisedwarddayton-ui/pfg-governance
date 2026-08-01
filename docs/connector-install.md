@@ -38,6 +38,49 @@ half of it is ours to build.
 
 For PFG that is already the difference between seventy actions and one.
 
+## The file route, which is better than a button
+
+Asked afterwards: can we hand them a file? For Claude Code, **yes, and it is the
+strongest install mechanism available.**
+
+`managed-mcp.json` is read from a system path and Claude Code then loads **only**
+the servers it names. Pushed by Intune, Group Policy or Jamf, the corpus is simply
+present for every user with no address to find and nothing to add.
+
+| Platform | Path |
+|---|---|
+| Windows (Intune, Group Policy) | `C:\Program Files\ClaudeCode\managed-mcp.json` |
+| macOS (Jamf, configuration profile) | `/Library/Application Support/ClaudeCode/managed-mcp.json` |
+| Linux and WSL | `/etc/claude-code/managed-mcp.json` |
+
+`Download managed-mcp.json` on the Integrations page emits it, and
+`/api/connect/deployment` returns the paths and the caveats.
+
+**The governance side matters more than the convenience.** With that file present
+`claude mcp add` refuses outright: *"enterprise MCP configuration is active and
+has exclusive control over MCP servers"*. For a client whose first ranked defect
+is `Usage IA non gouverné`, with twenty to twenty five people in shadow IT on
+ChatGPT, that is a control, not a deployment detail.
+
+**It carries no credential, deliberately.** The documentation warns that any user
+on the machine can read the file, and a shared secret would also destroy the point
+of the ledger: each person authenticates as themselves, so the record names them
+rather than naming the file.
+
+Two limits, stated so nobody rediscovers them:
+
+* **Claude Code only.** claude.ai on the web reads no file. Its equivalent is the
+  organisation connector added once in the admin console.
+* **It suppresses claude.ai connectors** unless `allowAllClaudeAiMcps` is set in a
+  managed settings source, which needs Claude Code v2.1.149 or later.
+
+### MCPB desktop extensions do not apply
+
+Worth ruling out since the name suggests otherwise. MCP Bundles package **local
+stdio servers that run on the user's device**, and Anthropic's own guidance sends
+internet hosted services to remote MCP instead. Ours is a remote HTTPS server, so
+a bundle is the wrong shape for it.
+
 ## What we should not build
 
 Stated so it is not rediscovered later as a clever idea.
