@@ -240,6 +240,15 @@ Settings, Connectors, Add custom connector, paste the URL. No install link schem
 is documented, and inventing one would have produced a button that silently did
 half a job. So the panel does the two things that ARE ours to do:
 
+**One button: `Connect to Claude`.** It writes the address to the clipboard, opens
+Claude at the exact dialog, and tells you the single keystroke to press. The paste
+itself cannot be removed, because Anthropic publishes no API and no install link
+for writing a connector into an account. Everything around it has been. If the
+browser blocks the clipboard the button prints the address instead, so the flow
+never dead ends.
+
+The two halves in detail:
+
 1. **Hands over the exact values with nothing to transcribe.** The MCP URL with a
    copy button, resolved from the request so it is the public HTTPS address when
    reached publicly and warns you when it is not, since Claude connects from
@@ -254,7 +263,29 @@ half a job. So the panel does the two things that ARE ours to do:
 
 The Team and Enterprise path is called out separately, because it differs: an
 Owner adds the connector once under Admin settings and everyone else then clicks
-Connect. That is PFG's case.
+Connect. That is PFG's case, and it is one paste for the whole company rather
+than one per person.
+
+### Where this goes next
+
+[Enterprise-Managed Authorization](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization)
+(`io.modelcontextprotocol/enterprise-managed-authorization`, stable 18 June 2026)
+removes the paste entirely: an admin authorises the connector once against the
+corporate IdP and users have it on first login. SSO issues an ID-JAG by RFC 8693
+token exchange, the client trades it for an access token by RFC 7523 JWT bearer,
+and our consent screen is never reached.
+
+It matters here for more than convenience. The assertion carries the user's real
+IdP identity and groups, so `actor_id` becomes a named person, which is the
+`controle d'acces nominatif` obligation, and groups map to `scope`, which is
+`cloisonnement`. Both are article 9 clauses currently met with a placeholder and
+a default.
+
+**PFG cannot use it yet.** EMA supports Okta at launch and PFG runs a Microsoft
+estate: `Okta` appears zero times in their corpus, while Azure Active Directory,
+Microsoft 365 and Purview appear throughout, and the DSI audit recommends
+*"Microsoft Purview + Azure AD"*. More providers are stated as coming. The work
+is a `jwt-bearer` grant on an OAuth server we already own.
 
 The Claude row in the table below reports `connected` or `ready to connect` from
 that same live check rather than the registry's `planned`, which would be false

@@ -503,6 +503,9 @@ body.locked{overflow:hidden}
   display:grid;place-items:center;font-size:11.5px;font-weight:800}
 .ct{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px}
 .cb{font-size:12px;color:var(--muted);line-height:1.5}
+button.btn.big{font-size:15px;padding:13px 26px;border-radius:10px;font-weight:750}
+kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
+  padding:1px 7px;font-size:12px;font-family:inherit;font-weight:700;color:var(--ink)}
 .cmore{margin-top:15px} .cmore summary{cursor:pointer;font-size:12.5px;color:var(--accent);font-weight:650}
 .cclients{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);
   font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1110,20 +1113,37 @@ async function loadClaude(){
     `<div class="cstat warn">This is a local address. Claude connects from Anthropic's
        cloud, so it needs the public HTTPS URL to reach this server.</div>`;
 
+  // The one action. Anthropic exposes no API to write a connector into somebody's
+  // account, so the paste cannot be removed. Everything around it can: the value
+  // is already on the clipboard, the right dialog is already open, and this page
+  // watches for the result. One click here, one keystroke there.
+  const cta = c.connected ? `
+      <div class="row" style="gap:10px;margin-bottom:4px">
+        <button class="btn ghost" onclick="startConnect()">Connect another account</button>
+        <span class="cb">Each person connects once. The record names each one separately.</span>
+      </div>`
+    : `<button class="btn big" onclick="startConnect()">Connect to Claude</button>
+       <div class="cb" style="margin-top:8px">Copies the address and opens Claude at the right
+         dialog. One paste and you are done.</div>`;
+
   $('#claudepane').innerHTML = `
     ${status}${warn}
-    <div class="urlbox">
-      <code id="mcpurl">${esc(c.mcp_url)}</code>
-      <button class="btn sm" onclick="copy('${c.mcp_url}','MCP URL')">Copy URL</button>
-    </div>
-    <div class="csteps">
-      ${step(1,'Copy the URL above','It is the only value you need. Leave the OAuth Client ID blank: this server registers Claude automatically.')}
-      ${step(2,'Open Claude and add it',
-        `<a href="${c.claude_dialog}" target="_blank" rel="noopener">Settings, Connectors, Add custom connector</a>.
-         Paste the URL and click Add. On Team and Enterprise an Owner adds it once under
-         Admin settings, then everyone else just clicks Connect.`)}
-      ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something, and the answer appears above.')}
-    </div>
+    ${cta}
+    <div id="pasting" style="display:none"></div>
+    <details class="cmore" ${c.connected?'':'open'}><summary>Do it by hand instead</summary>
+      <div class="urlbox" style="margin-top:10px">
+        <code id="mcpurl">${esc(c.mcp_url)}</code>
+        <button class="btn sm ghost" onclick="copy('${c.mcp_url}','Address')">Copy</button>
+      </div>
+      <div class="csteps">
+        ${step(1,'Copy the address','The only value you need. Leave the OAuth Client ID blank: this server registers Claude automatically.')}
+        ${step(2,'Open Claude and add it',
+          `<a href="${c.claude_dialog}" target="_blank" rel="noopener">Settings, Connectors, Add custom connector</a>.
+           On Team and Enterprise an Owner adds it once under Admin settings, then
+           everyone else just clicks Connect.`)}
+        ${step(3,'Approve the access','Claude sends you back here to authorise. Then ask it something.')}
+      </div>
+    </details>
     <details class="cmore"><summary>Claude Code instead</summary>
       <div class="urlbox" style="margin-top:10px">
         <code>${esc(c.cli)}</code>
@@ -1134,6 +1154,48 @@ async function loadClaude(){
           x.registrations>1?' &times;'+x.registrations:''}${x.live_tokens?'':' (no live token)'}</span>`
         ).join(' ') +
       ` <button class="btn xs ghost" onclick="resetClaude()">Revoke all</button></div>` : ''}`;
+}
+
+/* The single action, as close to one button as the platform allows.
+
+   Anthropic publishes no API and no install link for writing a connector into a
+   user's account: the documented flow is manual. So the paste cannot be removed.
+   Everything around it can be, and is. This puts the address on the clipboard,
+   opens Claude at the exact dialog, tells them the one keystroke to press, and
+   then polls until the connection actually appears. */
+async function startConnect(){
+  const c = claudeState;
+  if(!c) return;
+  const mac = /Mac|iP(hone|ad)/.test(navigator.platform || navigator.userAgent);
+  const key = mac ? '⌘V' : 'Ctrl V';
+
+  let copied = true;
+  try{ await navigator.clipboard.writeText(c.mcp_url); }
+  catch(e){ copied = false; }
+
+  // Opened AFTER the clipboard write: some browsers drop clipboard permission
+  // once focus leaves the document.
+  window.open(c.claude_dialog, '_blank', 'noopener');
+
+  const box = $('#pasting');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="cstat wait" style="margin-top:14px">
+      <span class="spin"></span>
+      <div><b style="color:var(--ink)">Claude is open in a new tab.</b>
+        ${copied
+          ? `Press <kbd>${key}</kbd> in the address field, then Add.`
+          : `Paste this address, then Add: <code>${esc(c.mcp_url)}</code>`}
+        <div class="cb" style="margin-top:4px">This panel will say so by itself the
+          moment the connection lands. Nothing else to do here.</div>
+      </div>
+    </div>`;
+  // Tighter poll while somebody is mid flow, back to the idle rate afterwards.
+  clearInterval(claudePoll);
+  claudePoll = setInterval(async () => {
+    await loadClaude();
+    if(claudeState && claudeState.connected){ watchClaude(true); toast('Claude connected.'); }
+  }, 2000);
 }
 
 function paintClaudeRow(){
