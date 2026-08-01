@@ -85,6 +85,24 @@ def move(src_bucket: str, dst_bucket: str, key: str) -> None:
     c.remove_object(src_bucket, key)
 
 
+def exists(bucket: str, key: str) -> bool:
+    """Used by the ledger reconciler to decide whether a pending object intent
+    actually landed before the process died."""
+    try:
+        client().stat_object(bucket, key)
+        return True
+    except S3Error:
+        return False
+
+
+def remove(bucket: str, key: str) -> bool:
+    try:
+        client().remove_object(bucket, key)
+        return True
+    except S3Error:
+        return False
+
+
 def stat(bucket: str, key: str) -> dict[str, Any]:
     try:
         st = client().stat_object(bucket, key)

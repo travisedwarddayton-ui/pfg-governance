@@ -261,6 +261,19 @@ def check_token(token: str, server_resource: str) -> tuple[bool, int, str]:
     return True, 200, ""
 
 
+def token_client(token: str) -> dict[str, Any]:
+    """Which registered client this token belongs to.
+
+    The audit chain needs a name, not a category. Two connectors sharing the
+    literal string "claude" in the record cannot be told apart afterwards, which
+    defeats the nominative access control the agreement requires.
+    """
+    rows = db.q("""SELECT t.client_id, c.client_name
+                   FROM oauth_tokens t LEFT JOIN oauth_clients c USING (client_id)
+                   WHERE t.token = ?""", [token])
+    return rows[0] if rows else {}
+
+
 def revoke(token: str) -> None:
     ensure_schema()
     db.execute("UPDATE oauth_tokens SET revoked = TRUE WHERE token = ?", [token])

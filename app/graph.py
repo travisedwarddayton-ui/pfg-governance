@@ -28,7 +28,7 @@ from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import config, db, embed, extractors, llm, media, storage, views
+from . import config, db, embed, extractors, ledger, llm, media, storage, views
 
 
 def _utcnow() -> datetime:
@@ -94,7 +94,21 @@ def n_ingest(state: IngestState) -> IngestState:
                 "log": [f"DUPLICATE of {p['doc_id']} ({p['filename']}, {p['status']}). "
                         f"Not reprocessed, not stored again."]}
 
-    storage.put_file(config.BUCKET_QUARANTINE, key, path, state.get("content_type", ""))
+    # TRANSACTIONAL OUTBOX. MinIO cannot join a transaction and no object store
+    # can, so the intent is committed to the ledger BEFORE the object is touched.
+    # A crash between the put and the row insert used to leave an orphan object or
+    # a dangling reference, and neither was detectable afterwards. Now the ledger
+    # always says what should exist and `reconcile()` settles it at startup.
+    # Replay is free because the key is the content hash.
+    op = ledger.begin_object_op("put", config.BUCKET_QUARANTINE, key,
+                                doc_id=state["doc_id"], sha256=digest)
+    try:
+        storage.put_file(config.BUCKET_QUARANTINE, key, path,
+                         state.get("content_type", ""))
+    except Exception as exc:                             # noqa: BLE001
+        ledger.fail_object_op(op, str(exc))
+        raise
+    ledger.complete_object_op(op)
 
     db.execute(
         """INSERT INTO documents
@@ -504,3 +518,76 @@ def run_ingest(filename: str, content_type: str, tmp_path: str,
             "modality": final.get("modality"),
             "classification": final.get("classification"),
             "log": final.get("log", [])}
+
+
+# ---------------------------------------------------------------------- erasure
+def erase_document(doc_id: str, reason: str = "",
+                   retain_filename: bool = True) -> dict[str, Any]:
+    """Certified destruction of one document, with the proof retained.
+
+    Article 9 of the signed agreement obliges us to help the client answer data
+    subject requests; article 8.5 provides for "destruction certifiee" while
+    permitting an archived copy "aux fins probatoires". GDPR wants the same
+    shape and the RAF audit names "le respect du droit a l'oubli" explicitly.
+    None of it was possible before: denied documents were deleted at ingest, and
+    a document that had already been promoted had no route out at all.
+
+    What goes: the bytes in every bucket, the extracted text, the entities, the
+    technical metadata, the classification, the vectors.
+    What stays: the audit chain, and an erasure row carrying a certificate hash
+    bound to the chain head at the moment of destruction. Removing the history
+    would break the chain and destroy the evidence that the erasure was performed
+    correctly, which is the opposite of what a data subject request requires.
+
+    Set `retain_filename=False` when the file NAME is itself personal data.
+    """
+    rows = db.q("""SELECT doc_id, filename, sha256, bucket, object_key, brand, status
+                   FROM documents WHERE doc_id = ?""", [doc_id])
+    if not rows:
+        raise KeyError(doc_id)
+    d = rows[0]
+
+    # Every bucket the object could be in, plus anything derived from it.
+    removed = 0
+    for bucket in (config.BUCKET_GOVERNED, config.BUCKET_QUARANTINE):
+        if not d["object_key"]:
+            continue
+        op = ledger.begin_object_op("delete", bucket, d["object_key"], doc_id=doc_id,
+                                    sha256=d["sha256"])
+        try:
+            if storage.remove(bucket, d["object_key"]):
+                removed += 1
+            ledger.complete_object_op(op)
+        except Exception as exc:                         # noqa: BLE001
+            ledger.fail_object_op(op, str(exc))
+    try:
+        for obj in storage.client().list_objects(config.BUCKET_DERIVED,
+                                                 prefix=f"{doc_id}/", recursive=True):
+            op = ledger.begin_object_op("delete", config.BUCKET_DERIVED,
+                                        obj.object_name, doc_id=doc_id)
+            if storage.remove(config.BUCKET_DERIVED, obj.object_name):
+                removed += 1
+            ledger.complete_object_op(op)
+    except Exception:                                    # noqa: BLE001
+        pass
+
+    purged = 0
+    for table in ("doc_chunks", "doc_entities", "doc_technical",
+                  "doc_classification", "doc_access", "chunk_vectors"):
+        try:
+            n = db.q(f"SELECT count(*) AS n FROM {table} WHERE doc_id = ?", [doc_id])
+            purged += n[0]["n"] if n else 0
+            db.execute(f"DELETE FROM {table} WHERE doc_id = ?", [doc_id])
+        except Exception:                                # noqa: BLE001
+            pass
+
+    shown = d["filename"] if retain_filename else "redacted"
+    db.execute("""UPDATE documents SET status='erased', error=?, filename=?,
+                         processed_at=? WHERE doc_id=?""",
+               [f"erased: {reason}"[:400], shown, _utcnow(), doc_id])
+
+    cert = ledger.record_erasure(doc_id, d["filename"], d["sha256"] or "",
+                                 d["brand"] or "Group", reason, removed, purged,
+                                 retain_filename=retain_filename)
+    views.refresh_access()
+    return {**cert, "filename": shown, "status": "erased"}

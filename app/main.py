@@ -19,7 +19,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, embed, graph, integrations, llm, oauth, policy, storage, views
+from . import (config, db, embed, graph, integrations, ledger, llm, oauth, policy,
+               storage, views)
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -38,6 +39,14 @@ async def lifespan(_app: FastAPI):
     storage.wait_ready()
     storage.ensure_buckets()
     db.connect()
+    # The chain moves once, hashes intact, and must still verify afterwards.
+    mig = db.migrate_audit_to_ledger()
+    if mig.get("imported"):
+        print(f"[ledger] imported {mig['imported']} entries: {mig.get('verified')}")
+    # Finish or compensate any object intent that was interrupted by a restart.
+    # Without this a crash between the ledger commit and the MinIO put leaves an
+    # intent nobody ever resolves.
+    print("[ledger] reconcile:", ledger.reconcile(storage))
     policy.ensure_schema()
     views.ensure()
     views.refresh_access()
@@ -68,6 +77,29 @@ app.add_middleware(
     expose_headers=["Mcp-Session-Id", "WWW-Authenticate", "MCP-Protocol-Version"],
     max_age=86400,
 )
+
+@app.middleware("http")
+async def _actor_context(request: Request, call_next):
+    """Establish who is acting, for every console request.
+
+    The console has no authentication yet, and the audit log says so in as many
+    words rather than recording a confident looking "admin". A record that
+    overstates what it knows about identity is worse than one that admits the
+    gap: the first misleads an auditor, the second tells them where to look.
+
+    The remote address is captured because the contract's 72 hour breach clause
+    needs the question "who touched this" to have SOME answer while nominative
+    login is outstanding.
+    """
+    host = request.client.host if request.client else "unknown"
+    actor = ledger.Actor(
+        kind="user", id="console",
+        label=f"console (unauthenticated) from {host}",
+        session_id=request.headers.get("x-session-id"),
+        scope=request.query_params.get("brand") or "Group")
+    with ledger.acting_as(actor):
+        return await call_next(request)
+
 
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
@@ -151,12 +183,12 @@ def documents(limit: int = 200):
         """SELECT d.doc_id, d.filename, d.modality, d.brand, d.size_bytes, d.status,
                   d.uploaded_at, d.error,
                   c.sensitivity, c.business_category, c.contains_personal_data, c.summary,
-                  coalesce(x.excluded, FALSE) AS excluded,
-                  x.reason AS exclusion_reason, x.actor AS excluded_by,
+                  coalesce(x.excluded, 0)::BOOLEAN AS excluded,
+                  x.reason AS exclusion_reason, x.actor_label AS excluded_by,
                   coalesce(a.action, 'allow') AS policy_action
            FROM documents d
            LEFT JOIN doc_classification c USING (doc_id)
-           LEFT JOIN doc_exclusions x USING (doc_id)
+           LEFT JOIN ledger.doc_exclusion x USING (doc_id)
            LEFT JOIN doc_access a USING (doc_id)
            ORDER BY d.uploaded_at DESC LIMIT ?""", [limit])
     for r in rows:
@@ -179,6 +211,32 @@ def document_exclude(doc_id: str, excluded: bool = Form(...),
         return views.set_excluded(doc_id, excluded, actor="admin", reason=reason)
     except KeyError:
         raise HTTPException(404, "not found")
+
+
+@app.post("/api/document/{doc_id}/erase")
+def document_erase(doc_id: str, reason: str = Form(""),
+                   retain_filename: bool = Form(True)):
+    """Certified destruction. Article 9 obliges us to help the client answer data
+    subject requests, and there was no route out of the corpus before this.
+
+    The content goes and the proof stays: an erasure certificate bound to the
+    audit chain head at the moment of destruction. Deleting the history instead
+    would break the chain and destroy the evidence that the erasure was done
+    properly.
+    """
+    try:
+        return graph.erase_document(doc_id, reason=reason,
+                                    retain_filename=retain_filename)
+    except KeyError:
+        raise HTTPException(404, "not found")
+
+
+@app.get("/api/ledger")
+def ledger_state():
+    """What the ledger knows: chain integrity, pending object intents, erasures."""
+    return {"chain": ledger.verify_chain(), "stats": ledger.stats(),
+            "pending_object_ops": ledger.pending_ops(20),
+            "erasures": ledger.erasures(20)}
 
 
 @app.get("/api/document/{doc_id}")
@@ -210,8 +268,7 @@ def stats():
         "by_modality": db.q("""SELECT modality, count(*) AS n FROM documents
                                WHERE status='ready' GROUP BY modality"""),
         "audit": db.verify_audit_chain(),
-        "excluded": db.q(
-            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
+        "excluded": len(ledger.excluded_ids()),
         "queryable": db.q("SELECT count(*) AS n FROM v_documents")[0]["n"],
         "totals": db.q("""SELECT count(*) AS documents,
                                  coalesce(sum(size_bytes),0) AS bytes FROM documents""")[0],
@@ -299,10 +356,18 @@ def integration_toggle(integration_id: str, enabled: bool = Form(...)):
 
 
 @app.get("/api/audit")
-def audit(limit: int = 100):
-    return {"entries": db.q("""SELECT seq, ts, actor, action, doc_id, detail, outcome, hash
-                               FROM audit_log ORDER BY seq DESC LIMIT ?""", [limit]),
-            "integrity": db.verify_audit_chain()}
+def audit(limit: int = 100, action_prefix: str = "", doc_id: str = "",
+          actor_id: str = "", scope: str = "", since: str = ""):
+    """The record, from the ledger.
+
+    The filters are not convenience. The agreement obliges us to notify any
+    breach within 72 hours, and that means "what was touched, by whom, in which
+    partition, since when" has to be a query rather than a reading exercise.
+    """
+    return {"entries": ledger.entries(limit=limit, action_prefix=action_prefix,
+                                      doc_id=doc_id, actor_id=actor_id,
+                                      scope=scope, since=since),
+            "integrity": ledger.verify_chain()}
 
 
 # ------------------------------------------------------------------------- oauth
@@ -452,7 +517,21 @@ class _McpAuth:
         ok, status, desc = (False, 401, "missing bearer token") if not token \
             else oauth.check_token(token, resource)
         if ok:
-            return await self.inner(scope, receive, send)
+            # NOMINATIVE ACCESS CONTROL, as far as the protocol permits.
+            # The token names the registered client and the transport names the
+            # session. Every audit entry said the literal string "claude" before
+            # this, so two different connectors were indistinguishable in the
+            # record. This does not identify the human behind the assistant, and
+            # the log says so rather than implying otherwise.
+            who = oauth.token_client(token)
+            actor = ledger.Actor(
+                kind="assistant",
+                id=who.get("client_id") or "unknown-client",
+                label=who.get("client_name") or "MCP client",
+                session_id=headers.get("mcp-session-id"),
+                scope="Group")
+            with ledger.acting_as(actor):
+                return await self.inner(scope, receive, send)
         challenge = (f'Bearer resource_metadata="{proto}://{host}'
                      f'/.well-known/oauth-protected-resource", '
                      f'error="invalid_token", error_description="{desc}"')

@@ -115,12 +115,12 @@ def _refuse_if_excluded(tool: str, doc_id: str) -> dict[str, Any] | None:
         return None
     db.audit(f"mcp.{tool}.refused", ACTOR, doc_id,
              {"reason": "manually excluded by administrator",
-              "excluded_by": ex["actor"], "exclusion_reason": ex["reason"]},
+              "excluded_by": ex["actor_label"], "exclusion_reason": ex["reason"]},
              outcome="refused")
     return _envelope({
         "refused": True,
         "reason": "excluded from AI access by an administrator",
-        "excluded_by": ex["actor"],
+        "excluded_by": ex["actor_label"],
         "excluded_at": str(ex["changed_at"]),
         "note": ex["reason"] or None,
         "hint": "This document exists in the corpus but has been withheld "
@@ -365,7 +365,7 @@ def corpus_statistics(purpose: str = "") -> dict[str, Any]:
         "total_bytes": db.q(f"""SELECT sum(size_bytes) AS bytes FROM documents d
                                WHERE {views.NOT_EXCLUDED}""")[0]["bytes"],
         "withheld_by_administrator": db.q(
-            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
+            "SELECT count(*) AS n FROM ledger.doc_exclusion WHERE excluded = 1")[0]["n"],
     })
 
 
@@ -394,15 +394,21 @@ def governance_report() -> dict[str, Any]:
         # should not see, and why" is a question an auditor will actually ask,
         # and it is the one part of the corpus the rules cannot account for.
         "documents_excluded_by_administrator": db.q(
-            """SELECT d.doc_id, d.filename, x.actor AS excluded_by,
+            """SELECT d.doc_id, d.filename, x.actor_label AS excluded_by,
                       x.reason, x.changed_at AS excluded_at
-               FROM doc_exclusions x JOIN documents d USING (doc_id)
-               WHERE x.excluded ORDER BY x.changed_at DESC"""),
+               FROM ledger.doc_exclusion x JOIN documents d USING (doc_id)
+               WHERE x.excluded = 1 ORDER BY x.changed_at DESC"""),
         "personal_data_documents": db.q(
             """SELECT count(*) AS n FROM documents d JOIN doc_classification c USING (doc_id)
                WHERE d.status='ready' AND c.contains_personal_data""")[0]["n"],
+        # Article 9 obliges us to help the client answer data subject requests.
+        # The content is gone; the certificate proving it is gone remains.
+        "documents_erased": db.q(
+            """SELECT doc_id, filename, reason, requested_by, completed_at,
+                      certificate FROM ledger.erasure ORDER BY requested_at DESC"""),
         "refusals_logged": db.q(
-            """SELECT count(*) AS n FROM audit_log WHERE outcome='refused'""")[0]["n"],
+            """SELECT count(*) AS n FROM ledger.audit_log
+               WHERE outcome='refused'""")[0]["n"],
         "audit_chain": db.verify_audit_chain(),
     })
 
@@ -412,15 +418,10 @@ def audit_trail(limit: int = 50, action_prefix: str = "") -> dict[str, Any]:
     """The immutable record of every call: who asked what, when, against which
     document, and what happened. Hash chained, so tampering is detectable."""
     _gate("audit_trail", {"limit": limit, "action_prefix": action_prefix})
-    sql = "SELECT seq, ts, actor, action, doc_id, detail, outcome, hash FROM audit_log"
-    params: list[Any] = []
-    if action_prefix:
-        sql += " WHERE action LIKE ?"
-        params.append(f"{action_prefix}%")
-    sql += " ORDER BY seq DESC LIMIT ?"
-    params.append(min(int(limit), 500))
-    return _envelope({"entries": db.q(sql, params),
-                      "integrity": db.verify_audit_chain()})
+    from . import ledger
+    return _envelope({"entries": ledger.entries(limit=min(int(limit), 500),
+                                                action_prefix=action_prefix),
+                      "integrity": ledger.verify_chain()})
 
 
 # ------------------------------------------------------------- open query surface
@@ -477,7 +478,7 @@ def describe_catalogue() -> dict[str, Any]:
                       f"raw text at or above the {config.RAW_TEXT_GATE} gate.",
         "corpus_size": db.q("SELECT count(*) AS ready FROM v_documents")[0]["ready"],
         "withheld_by_administrator": db.q(
-            "SELECT count(*) AS n FROM doc_exclusions WHERE excluded")[0]["n"],
+            "SELECT count(*) AS n FROM ledger.doc_exclusion WHERE excluded = 1")[0]["n"],
     })
 
 

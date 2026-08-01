@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import config, db
+from . import config, db, ledger
 
 ACCESS_SQL = """
 CREATE TABLE IF NOT EXISTS doc_access (
@@ -68,9 +68,9 @@ VIEWS_SQL = {
         FROM documents d
         LEFT JOIN doc_classification c USING (doc_id)
         LEFT JOIN doc_access a USING (doc_id)
-        LEFT JOIN doc_exclusions x USING (doc_id)
+        LEFT JOIN ledger.doc_exclusion x USING (doc_id)
         WHERE d.status = 'ready'
-          AND NOT coalesce(x.excluded, FALSE)
+          AND NOT coalesce(x.excluded, 0)::BOOLEAN
           AND coalesce(a.action,'allow') NOT IN ('deny_ingest','hold_quarantine')
     """,
     "v_content": """
@@ -82,9 +82,9 @@ VIEWS_SQL = {
         JOIN documents d USING (doc_id)
         LEFT JOIN doc_classification c USING (doc_id)
         LEFT JOIN doc_access a USING (doc_id)
-        LEFT JOIN doc_exclusions x USING (doc_id)
+        LEFT JOIN ledger.doc_exclusion x USING (doc_id)
         WHERE d.status = 'ready'
-          AND NOT coalesce(x.excluded, FALSE)
+          AND NOT coalesce(x.excluded, 0)::BOOLEAN
           AND coalesce(a.allow_raw, TRUE)
           AND coalesce(a.action,'allow') NOT IN
               ('deny_ingest','hold_quarantine','deny_raw_text')
@@ -97,9 +97,9 @@ VIEWS_SQL = {
         JOIN documents d USING (doc_id)
         LEFT JOIN doc_classification c USING (doc_id)
         LEFT JOIN doc_access a USING (doc_id)
-        LEFT JOIN doc_exclusions x USING (doc_id)
+        LEFT JOIN ledger.doc_exclusion x USING (doc_id)
         WHERE d.status = 'ready'
-          AND NOT coalesce(x.excluded, FALSE)
+          AND NOT coalesce(x.excluded, 0)::BOOLEAN
           AND coalesce(a.action,'allow') NOT IN ('deny_ingest','hold_quarantine')
           AND NOT contains(lower(coalesce(a.redact_types,'')), lower(e.entity_type))
     """,
@@ -109,9 +109,9 @@ VIEWS_SQL = {
         FROM doc_technical t
         JOIN documents d USING (doc_id)
         LEFT JOIN doc_access a USING (doc_id)
-        LEFT JOIN doc_exclusions x USING (doc_id)
+        LEFT JOIN ledger.doc_exclusion x USING (doc_id)
         WHERE d.status = 'ready'
-          AND NOT coalesce(x.excluded, FALSE)
+          AND NOT coalesce(x.excluded, 0)::BOOLEAN
           AND coalesce(a.action,'allow') NOT IN ('deny_ingest','hold_quarantine')
     """,
     # The compliance view KEEPS excluded documents and names them. An auditor's
@@ -122,18 +122,20 @@ VIEWS_SQL = {
         SELECT d.doc_id, d.filename, d.status, d.error,
                c.sensitivity, c.contains_personal_data, c.business_category,
                a.action AS policy_action, a.rule_name, a.policy_name, a.redact_types,
-               coalesce(x.excluded, FALSE) AS manually_excluded,
-               x.actor  AS excluded_by,
+               coalesce(x.excluded, 0)::BOOLEAN AS manually_excluded,
+               x.actor_label AS excluded_by,
                x.reason AS exclusion_reason,
                x.changed_at AS excluded_at
         FROM documents d
         LEFT JOIN doc_classification c USING (doc_id)
         LEFT JOIN doc_access a USING (doc_id)
-        LEFT JOIN doc_exclusions x USING (doc_id)
+        LEFT JOIN ledger.doc_exclusion x USING (doc_id)
     """,
     "v_audit": """
         CREATE OR REPLACE VIEW v_audit AS
-        SELECT seq, ts, actor, action, doc_id, outcome, detail FROM audit_log
+        SELECT seq, ts, actor_kind, actor_id, actor_label, session_id, scope,
+               action, doc_id, outcome, detail
+        FROM ledger.audit_log
     """,
 }
 
@@ -197,7 +199,7 @@ def refresh_access(doc_id: str | None = None) -> int:
 # them appends this fragment, so there is ONE definition of "excluded" and no tool
 # can quietly forget it. `d` is the `documents` alias in each of those queries.
 NOT_EXCLUDED = ("d.doc_id NOT IN "
-                "(SELECT doc_id FROM doc_exclusions WHERE excluded)")
+                "(SELECT doc_id FROM ledger.doc_exclusion WHERE excluded = 1)")
 
 
 def set_excluded(doc_id: str, excluded: bool, actor: str = "admin",
@@ -208,6 +210,11 @@ def set_excluded(doc_id: str, excluded: bool, actor: str = "admin",
     in the views and in every tool that reads a base table, not a filter applied
     after retrieval. Including only removes the exclusion; the policy engine still
     has the final say on whether the document is reachable at all.
+
+    The exclusion and its evidence now commit TOGETHER, in the ledger. They used
+    to be two autocommits, so a crash between them could leave a document
+    withheld with no record of who withheld it, or a record of a withholding that
+    never took effect. Neither is defensible in a document an auditor reads.
     """
     ensure()
     rows = db.q("SELECT filename, status FROM documents WHERE doc_id = ?", [doc_id])
@@ -215,36 +222,21 @@ def set_excluded(doc_id: str, excluded: bool, actor: str = "admin",
         raise KeyError(doc_id)
     doc = rows[0]
 
-    db.execute("DELETE FROM doc_exclusions WHERE doc_id = ?", [doc_id])
-    if excluded:
-        db.execute("INSERT INTO doc_exclusions VALUES (?,?,?,?,now())",
-                   [doc_id, True, (reason or "")[:500], actor])
-
-    # A decision about what an AI may see is itself evidence. Both directions are
-    # logged, so "who put this back, and when" is answerable as well.
-    db.audit("document.excluded" if excluded else "document.included",
-             actor, doc_id,
-             {"filename": doc["filename"], "status": doc["status"],
-              "reason": reason or None},
-             outcome="excluded" if excluded else "included")
-
+    res = ledger.set_excluded(doc_id, excluded, reason=reason,
+                              filename=doc["filename"], status=doc["status"])
     return {"doc_id": doc_id, "filename": doc["filename"], "excluded": excluded,
-            "reason": reason or None, "actor": actor,
+            "reason": reason or None, "actor": res["actor"],
             "queryable": (not excluded) and doc["status"] == "ready"}
 
 
 def exclusion(doc_id: str) -> dict[str, Any] | None:
     """The exclusion record for one document, or None if it is not excluded."""
-    ensure()
-    rows = db.q("SELECT * FROM doc_exclusions WHERE doc_id = ? AND excluded", [doc_id])
-    return rows[0] if rows else None
+    return ledger.exclusion(doc_id)
 
 
 def excluded_map() -> dict[str, dict[str, Any]]:
     """Every current exclusion, keyed by doc_id, for list rendering."""
-    ensure()
-    return {r["doc_id"]: r
-            for r in db.q("SELECT * FROM doc_exclusions WHERE excluded")}
+    return {d: ledger.exclusion(d) for d in ledger.excluded_ids()}
 
 
 def catalogue() -> list[dict[str, Any]]:

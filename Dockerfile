@@ -41,6 +41,7 @@ ENV PYTHONUNBUFFERED=1 \
     MINIO_ROOT_PASSWORD=pfgadmin123 \
     MINIO_ENDPOINT=127.0.0.1:9000 \
     DUCKDB_PATH=/data/duckdb/pfg.duckdb \
+    LEDGER_PATH=/data/ledger/ledger.db \
     UPLOAD_TMP=/data/tmp \
     LLM_BASE_URL=http://host.docker.internal:8000/v1 \
     LLM_MODEL=qwen3-30b

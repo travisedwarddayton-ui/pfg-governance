@@ -413,7 +413,7 @@ async function showDoc(id){
   $('#docbody').innerHTML = `
     <p><b>${esc(r.filename)}</b> <span class="muted">${esc(r.doc_id)}</span></p>
     ${x?`<p><span class="badge b-excluded">excluded</span>
-      Withheld from Claude by <b>${esc(x.actor)}</b> on ${esc(String(x.changed_at))}${
+      Withheld from Claude by <b>${esc(x.actor_label||x.actor_id)}</b> on ${esc(String(x.changed_at))}${
       x.reason?`: ${esc(x.reason)}`:''}</p>`:''}
     <p>${esc(r.summary||'')}</p>
     <p class="muted" style="font-size:12px">sha256 ${esc(r.sha256)} · bucket ${esc(r.bucket)} ·
@@ -531,7 +531,7 @@ async function loadAudit(){
     ? `<div class="chain ok">✔ intact — ${i.entries} entries verified by recomputation</div>`
     : `<div class="chain bad">✕ BROKEN at seq ${i.broken_at_seq}</div>`;
   $('#auditlog').textContent = (d.entries||[]).map(e =>
-    `${e.seq}  ${e.ts}  ${e.actor.padEnd(9)} ${e.action.padEnd(30)} ${(e.outcome||'').padEnd(9)} ${e.detail||''}`
+    `${String(e.seq).padStart(4)}  ${e.ts}  ${String(e.scope||'-').padEnd(7)} \n      ${String(e.actor_kind||'?').padEnd(9)} ${String(e.actor_label||e.actor_id||'?').padEnd(38)} \n      ${String(e.action||'').padEnd(30)} ${(e.outcome||'').padEnd(9)} ${e.detail||''}`
   ).join('\n');
 }
 

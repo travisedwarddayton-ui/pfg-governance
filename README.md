@@ -22,7 +22,16 @@ UI ──upload──▶ MinIO quarantine
                                               MCP server (12 tools)
                                                         │
                                                      Claude
+
+  every decision above commits to  ──▶  SQLite ledger  ◀── DuckDB ATTACHes
+  the ledger, atomically with the        (system of      it READ_ONLY, so
+  evidence that records it                record)        views join it live
 ```
+
+**Three stores, one rule each.** Anything **non deterministic or paid for** is
+evidence and lives in the ledger. Anything **deterministic and recomputable**
+lives in DuckDB. MinIO holds bytes and is never authoritative for state. Lose
+DuckDB entirely and it rebuilds from the ledger plus the objects.
 
 ## Run it
 
@@ -244,7 +253,91 @@ detectable by recomputation rather than merely prevented by configuration. That
 is portable across storage backends and demonstrable to an auditor.
 `governance_report()` returns the chain verification inline.
 
-## Three bugs worth knowing about
+## The ledger
+
+`app/ledger.py` is SQLite in WAL mode and the only store permitted to be the
+system of record. It exists because the signed framework agreement, article 9,
+binds us as processor under GDPR article 28 to **"controle d'acces nominatif,
+gestion des identifiants, cloisonnement, journalisation"**, to notify a breach
+within **72 hours**, and to help the client answer data subject requests. Three
+of those were not satisfiable before, and one correctness defect sat underneath
+all of them.
+
+### The defect it was built to fix
+
+The chain append was `SELECT max(seq), hash` then compute then `INSERT`,
+serialised by a `threading.RLock`, with **no transaction anywhere in the
+application**. A Python mutex is process local. A second worker and two threads
+read the same head, and the chain **forks silently**, still verifying along one
+branch. An evidence chain whose integrity rests on a mutex is not evidence.
+
+`BEGIN IMMEDIATE` makes that a property of the database. Verified with six
+threads and four separate processes appending concurrently:
+
+```
+writers          : 6 threads + 4 processes, 60 appends each = 600 expected
+rows written     : 600
+distinct seq     : 600   (a fork would repeat a seq)
+forked prev_hash : 0     (a fork = two rows claiming the same parent)
+chain verify     : intact
+```
+
+### Migration kept the original evidence
+
+The payload format is versioned. The 177 rows written by the DuckDB
+implementation were imported with their **original hashes untouched** and are
+verified with the v1 formula; rows written since use v2, which additionally
+covers identity and scope, so an `actor_id` cannot be rewritten without breaking
+the chain. The first v2 row chains onto the last v1 hash, giving one continuous
+chain with two payload formats rather than two chains or a rewritten one.
+
+The head hash after migration was byte for byte the head before it.
+
+### What the ledger made possible
+
+| Contract clause | Before | Now |
+|---|---|---|
+| controle d'acces **nominatif** | every row said `claude` or `admin` | MCP rows carry the registered OAuth `client_id` and client name; console rows say `console (unauthenticated) from <ip>`, which is honest about the gap rather than inventing a name |
+| **cloisonnement** | nothing carried a partition | every entry carries `scope` |
+| **journalisation** | two autocommits, so state and evidence could diverge | one commit, or neither |
+| droits des personnes | no erasure path at all | `erase_document()` destroys content in every bucket and every derived table, and issues a certificate |
+| **72 heures** | a reading exercise | `GET /api/audit?actor_id=&scope=&doc_id=&since=` |
+
+### Certified destruction, proof retained
+
+Article 8.5 provides for "destruction certifiee" while permitting an archived
+copy "aux fins probatoires", and GDPR wants the same shape: erase the personal
+data, keep the evidence that you erased it. So the content goes and an erasure
+row stays, carrying a certificate hash **bound to the chain head at the moment of
+destruction**. That binding means the certificate cannot later be presented
+alongside a rewritten history, because the head it names would no longer be
+reachable. Deleting the history instead would break the chain and destroy the
+proof that the erasure was performed correctly.
+
+### The transactional outbox
+
+MinIO cannot join a transaction and no object store can, so the **intent** is
+committed to the ledger before the object is touched, and settled after. A crash
+between the put and the row insert used to leave an orphan object or a dangling
+reference, neither detectable afterwards. `reconcile()` runs at startup and
+either completes or compensates. Replay is free because the object key is the
+content hash.
+
+### Why not Postgres
+
+It is the textbook answer and it is wrong here for a commercial reason. The
+proposition is one container that **is** the warehouse, with no external
+dependency, licensed and operated by the client. Postgres adds a server process,
+a backup story, a version matrix and a support surface that eats the margin.
+SQLite keeps the single artifact property the licence is sold on. The ledger sits
+behind one module, so a client who genuinely needs true multi writer later is a
+driver swap rather than a redesign.
+
+**`READ_ONLY` on the DuckDB attach is not optional.** A read write attach takes
+DuckDB's own lock on the ledger file and puts the single writer problem straight
+back.
+
+## Four bugs worth knowing about
 
 **1. `guided_json` is silently ignored by current vLLM.** It returns HTTP 200
 with unconstrained output instead of erroring, so a `try/except` around it never
@@ -254,7 +347,12 @@ the rules matched nothing, and a health record sailed through as `allow`.
 also verifies the required keys came back, because a silently ignored constraint
 still yields valid JSON.
 
-**2. The OAuth resource URI was computed twice, differently.** The discovery
+**2. The audit chain could fork, and nothing would have noticed.** Covered in
+full above. Worth restating as a bug rather than an improvement: the guarantee
+the product is sold on did not hold under the concurrency the architecture rules
+require, and it would have failed silently rather than loudly.
+
+**3. The OAuth resource URI was computed twice, differently.** The discovery
 metadata derived the origin from the request scheme; the bearer check on `/mcp`
 defaulted the scheme to `https`. Over plain HTTP the two disagreed, so a token
 obtained exactly as advertised was refused by the server that had just issued it
@@ -266,7 +364,7 @@ its job correctly; there were simply two definitions of the audience. There is
 now one, `oauth.origin()`, used by both. Found by testing the local endpoint
 rather than only the public one.
 
-**3. Two model calls need one vocabulary.** The classifier emitted
+**4. Two model calls need one vocabulary.** The classifier emitted
 `medical_conditions`; the compiled rule said `health`; nothing matched. Both
 sides are now pinned to `config.PERSONAL_DATA_TYPES`. A controlled vocabulary is
 not tidiness here, it is the thing that makes policy as data work at all.

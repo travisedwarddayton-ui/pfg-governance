@@ -1,11 +1,23 @@
-"""DuckDB schema, access and the hash chained audit log.
+"""DuckDB: the ANALYTICAL half. Derived, rebuildable, and no longer the system
+of record.
 
-One process owns the DuckDB file (DuckDB is single writer), so every call goes
-through a module level lock. Reads and writes are short.
+The rule that decides what lives where: **anything non deterministic or paid for
+belongs in the ledger; anything deterministic and recomputable belongs here.**
+Chunks can be re extracted, entities and classifications cost a model call, so
+the first stay here and the second are evidence.
 
-The audit log is hash chained: each row carries the hash of its predecessor, so
-tampering is detectable by recomputation rather than merely prevented by policy.
-That is portable across storage backends and demonstrable to an auditor.
+The audit chain moved to `ledger.py` and this module now delegates to it. It had
+to move. The append was a read modify write serialised by a `threading.RLock`,
+which is process local, so a second worker would have forked the chain silently.
+See the header of `ledger.py`.
+
+DuckDB still owns one connection behind a lock because DuckDB is single writer
+per process. That is now acceptable: the writes it takes are bulk derived data,
+and evidence no longer waits behind an analytical scan.
+
+The ledger is ATTACHed READ_ONLY, so governed views join live decisions with no
+ETL. Read write would take DuckDB's own lock on the ledger file and undo the
+entire point.
 """
 from __future__ import annotations
 
@@ -18,7 +30,7 @@ from typing import Any
 
 import duckdb
 
-from . import config
+from . import config, ledger
 
 _LOCK = threading.RLock()
 _CON: duckdb.DuckDBPyConnection | None = None
@@ -77,14 +89,6 @@ CREATE TABLE IF NOT EXISTS doc_entities (
     mentions        INTEGER
 );
 
-CREATE TABLE IF NOT EXISTS doc_exclusions (
-    doc_id          VARCHAR PRIMARY KEY,
-    excluded        BOOLEAN,
-    reason          VARCHAR,
-    actor           VARCHAR,
-    changed_at      TIMESTAMP
-);
-
 CREATE TABLE IF NOT EXISTS audit_log (
     seq             BIGINT,
     ts              TIMESTAMP,
@@ -113,7 +117,26 @@ def connect() -> duckdb.DuckDBPyConnection:
             for stmt in SCHEMA.strip().split(";\n\n"):
                 if stmt.strip():
                     _CON.execute(stmt)
+            _attach_ledger(_CON)
         return _CON
+
+
+def _attach_ledger(con: duckdb.DuckDBPyConnection) -> None:
+    """Mount the ledger so the governed views can join live decisions.
+
+    Verified behaviour: a view defined over the attached ledger reflects writes
+    made by another connection immediately, in both directions, with no re attach
+    and no staleness. That is what makes the split a boundary rather than a copy.
+    """
+    ledger.connect()                       # create the file and its schema first
+    try:
+        con.execute("INSTALL sqlite; LOAD sqlite;")
+        con.execute(ledger.attach_sql("ledger"))
+    except Exception as exc:               # noqa: BLE001
+        # Fail loudly rather than silently serving views that cannot see
+        # exclusions. A governance view that quietly stops filtering is worse
+        # than one that errors.
+        raise RuntimeError(f"could not attach the ledger: {exc}") from exc
 
 
 def q(sql: str, params: list | None = None) -> list[dict[str, Any]]:
@@ -131,42 +154,39 @@ def execute(sql: str, params: list | None = None) -> None:
 
 
 # --------------------------------------------------------------- audit logging
+_KIND = {"claude": "assistant", "oauth": "system", "pipeline": "pipeline",
+         "ui": "user", "admin": "user", "system": "system"}
+
+
 def audit(action: str, actor: str, doc_id: str | None = None,
           detail: Any = None, outcome: str = "ok") -> str:
-    """Append a hash chained audit entry. Returns the new head hash.
+    """Append a chained audit entry to the LEDGER. Returns the new head hash.
 
-    Called BEFORE a governed answer is returned. If this raises, the caller must
-    fail the request: no log, no answer.
+    Kept at this call site so the forty odd existing callers did not have to
+    change. The `actor` string is now a fallback: when a real identity has been
+    established for the request, that wins, because the contract requires
+    nominative access control and a hardcoded literal is not a name.
     """
-    with _LOCK:
-        con = connect()
-        row = con.execute(
-            "SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1"
-        ).fetchone()
-        seq = (row[0] + 1) if row else 1
-        prev_hash = row[1] if row else GENESIS
-        ts = _utcnow()
-        detail_s = detail if isinstance(detail, str) else json.dumps(
-            detail, ensure_ascii=False, default=str, sort_keys=True)
-        payload = "|".join([str(seq), ts.isoformat(), actor, action,
-                            doc_id or "", detail_s, outcome, prev_hash])
-        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-        con.execute(
-            "INSERT INTO audit_log VALUES (?,?,?,?,?,?,?,?,?)",
-            [seq, ts, actor, action, doc_id, detail_s, outcome, prev_hash, digest])
-        return digest
+    a = ledger.CURRENT_ACTOR.get()
+    if a.id == "system" and actor:
+        a = ledger.Actor(kind=_KIND.get(actor, "user"), id=actor, label=actor,
+                         scope=a.scope)
+    return ledger.append(action, doc_id, detail, outcome, actor=a)
 
 
 def verify_audit_chain() -> dict[str, Any]:
     """Recompute the whole chain. This is the property that makes the log evidence."""
-    rows = q("SELECT * FROM audit_log ORDER BY seq")
-    prev = GENESIS
-    for r in rows:
-        payload = "|".join([str(r["seq"]), r["ts"].isoformat(), r["actor"],
-                            r["action"], r["doc_id"] or "", r["detail"],
-                            r["outcome"], prev])
-        expect = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-        if expect != r["hash"] or r["prev_hash"] != prev:
-            return {"intact": False, "broken_at_seq": r["seq"], "entries": len(rows)}
-        prev = r["hash"]
-    return {"intact": True, "entries": len(rows), "head": prev}
+    return ledger.verify_chain()
+
+
+def migrate_audit_to_ledger() -> dict[str, Any]:
+    """One time move of the DuckDB chain into the ledger, hashes untouched.
+
+    The DuckDB table is left in place as the origin of the import. Nothing reads
+    it afterwards; `v_audit` points at the attached ledger.
+    """
+    try:
+        rows = q("SELECT * FROM audit_log ORDER BY seq")
+    except Exception:                                       # noqa: BLE001
+        rows = []
+    return ledger.import_v1_chain(rows)
