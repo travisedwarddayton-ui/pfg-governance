@@ -20,8 +20,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import (config, db, embed, graph, integrations, ledger, llm, oauth, policy,
-               skill, storage, views)
+from . import (config, db, embed, graph, integrations, ledger, llm, ner, oauth,
+               policy, semantic_graph, skill, storage, views)
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -422,12 +422,74 @@ def connect_skill(request: Request):
                              "Cache-Control": "no-store, max-age=0"})
 
 
+@app.post("/api/semantic/generate")
+def semantic_generate(derived_only: bool = Form(True)):
+    """Run the semantic layer generation graph.
+
+    `derived_only` stops after the phases that need no model at all: profile,
+    grain, relationships, fan out. Those are pure introspection and generalise to
+    any schema, so they are worth being able to run and inspect on their own.
+    """
+    state = {"tenant": "client", "views": list(views.CATALOGUE), "log": []}
+    if derived_only:
+        for fn in (semantic_graph.n_profile_schema, semantic_graph.n_derive_grain,
+                   semantic_graph.n_derive_relationships,
+                   semantic_graph.n_detect_fanout):
+            state.update(fn(state))
+        state["status"] = "derived_only"
+    else:
+        state = semantic_graph.GRAPH.invoke(state)
+    db.audit("semantic.generate", "admin", None,
+             {"status": state.get("status"), "views": len(state.get("views", [])),
+              "relationships": len(state.get("relationships", [])),
+              "derived_only": derived_only},
+             outcome=state.get("status", "ok"))
+    return {k: v for k, v in state.items() if k not in ("sample", "entities")}
+
+
+@app.get("/api/semantic/ner")
+def semantic_ner():
+    """Whether an extraction backend is present, and how it is configured."""
+    return ner.stats()
+
+
 @app.get("/api/ledger")
 def ledger_state():
     """What the ledger knows: chain integrity, pending object intents, erasures."""
-    return {"chain": ledger.verify_chain(), "stats": ledger.stats(),
+    chain = ledger.verify_chain()
+    # Is the pre migration chain still recoverable from its DuckDB origin? The
+    # migration is skipped whenever the ledger is non empty, so a ledger that was
+    # replaced rather than migrated will silently report zero imported rows while
+    # the original still sits in DuckDB. Surfacing both makes that visible.
+    try:
+        v1 = db.q("SELECT count(*) AS n, max(seq) AS head_seq FROM audit_log")[0]
+    except Exception as exc:                                  # noqa: BLE001
+        v1 = {"n": 0, "error": str(exc)[:120]}
+    return {"chain": chain, "stats": ledger.stats(),
+            "v1_source_in_duckdb": v1,
+            "divergence": _divergence(),
             "pending_object_ops": ledger.pending_ops(20),
             "erasures": ledger.erasures(20)}
+
+
+def _divergence() -> list[dict[str, Any]]:
+    """State that has no evidence behind it.
+
+    The ledger exists so a decision cannot exist without its record. Anything
+    listed here breaks that, and it is better surfaced than discovered.
+    """
+    out = []
+    for d in db.q("SELECT doc_id, filename, status FROM documents WHERE status='erased'"):
+        seen = ledger.entries(limit=1, action_prefix="document.erased",
+                              doc_id=d["doc_id"])
+        if not seen:
+            out.append({"doc_id": d["doc_id"], "filename": d["filename"],
+                        "state": "erased",
+                        "problem": "no erasure record in the ledger",
+                        "meaning": "the content was destroyed but the evidence "
+                                   "of who destroyed it, when and under what "
+                                   "certificate is not present"})
+    return out
 
 
 @app.get("/api/document/{doc_id}")

@@ -1,11 +1,18 @@
 """Can concurrent writers fork the chain? The old design could. Prove this one cannot."""
 import multiprocessing as mp, os, sys, threading
 sys.path.insert(0, "/srv")
-# MUST be an assignment, not setdefault: the image already sets LEDGER_PATH, so
-# setdefault was a no op and this suite appended 600 stress rows straight into
-# the PRODUCTION chain. Append only means that cannot be undone, which is the
-# point of the chain and was a good reminder to get this right.
-os.environ["LEDGER_PATH"] = "/data/ledger/fork_test.db"
+# This suite DESTROYED the production ledger once. The first version used
+# os.environ.setdefault, which is a no op because the image already sets
+# LEDGER_PATH, so both the path assignment AND the os.remove below resolved to
+# the real ledger: it was deleted and rebuilt with 600 stress rows, taking the
+# migrated chain and an erasure certificate with it.
+#
+# A guard that depends on getting one line right is not a guard. The path is now
+# a directory this process creates, so there is no production path for it to
+# name even if the environment says otherwise.
+import tempfile
+_SANDBOX = tempfile.mkdtemp(prefix="pfg-fork-test-")
+os.environ["LEDGER_PATH"] = os.path.join(_SANDBOX, "fork_test.db")
 from app import ledger
 
 def burst(tag, n=60):
@@ -14,13 +21,10 @@ def burst(tag, n=60):
                       actor=ledger.Actor("system", f"w-{tag}", f"writer {tag}"))
 
 if __name__ == "__main__":
-    assert ledger.LEDGER_PATH.endswith("fork_test.db"), (
-        f"refusing to run: this would write to {ledger.LEDGER_PATH}")
-    try: os.remove(os.environ["LEDGER_PATH"])
-    except OSError: pass
-    for suffix in ("-wal", "-shm"):
-        try: os.remove(os.environ["LEDGER_PATH"] + suffix)
-        except OSError: pass
+    assert ledger.LEDGER_PATH.startswith(_SANDBOX), (
+        f"refusing to run: {ledger.LEDGER_PATH} is outside this test's own "
+        f"directory {_SANDBOX}")
+    # Nothing to delete: the directory was created empty a moment ago.
     ledger.connect()
 
     # 6 threads in this process

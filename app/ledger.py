@@ -509,6 +509,19 @@ def stats() -> dict[str, Any]:
     }
 
 
+def record_incident(what: str, detail: dict) -> dict[str, Any]:
+    """Write an integrity incident into the chain.
+
+    Destroyed evidence cannot be restored, and reconstructing it would be
+    forgery: a certificate re-issued after the fact asserts something nobody
+    witnessed. What you can do is record the loss, in the chain, so a reader
+    later encounters the gap with an explanation attached rather than a silence.
+    """
+    h = append("integrity.incident", None, {"what": what, **detail},
+               outcome="incident", actor=Actor("system", "system", "integrity"))
+    return {"recorded": True, "hash": h, "what": what}
+
+
 # ------------------------------------------------------------------- migration
 def import_v1_chain(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Import the DuckDB chain, hashes untouched.
