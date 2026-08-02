@@ -533,19 +533,6 @@ body.locked{overflow:hidden}
   display:grid;place-items:center;font-size:11.5px;font-weight:800}
 .ct{font-size:13px;font-weight:700;color:var(--ink);margin-bottom:3px}
 .cb{font-size:12px;color:var(--muted);line-height:1.5}
-.paths{display:grid;grid-template-columns:1.05fr 1fr;gap:14px;margin:4px 0 2px}
-.path{border:1px solid var(--line);border-radius:11px;padding:16px 18px}
-.path.admin{border-top:3px solid var(--accent);background:#FCFBFF}
-.path.user{background:var(--panel-2)}
-.ph{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;
-  color:var(--muted);margin-bottom:8px}
-.path.admin .ph{color:var(--accent)}
-.path p{margin:0 0 13px}
-.path a.btn{display:inline-block;text-decoration:none;background:#fff;color:var(--accent);
-  border:1px solid #CFC7F5;border-radius:9px;padding:10px 18px;font-weight:700;font-size:13.5px}
-.path a.btn:hover{background:var(--accent-soft)}
-@media (max-width:820px){.paths{grid-template-columns:1fr}}
-button.btn.big{font-size:15px;padding:13px 26px;border-radius:10px;font-weight:750}
 kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
   padding:1px 7px;font-size:12px;font-family:inherit;font-weight:700;color:var(--ink)}
 .cmore{margin-top:15px} .cmore summary{cursor:pointer;font-size:12.5px;color:var(--accent);font-weight:650}
@@ -1737,16 +1724,15 @@ async function loadClaude(){
   const step = (n,t,b) => `<div class="cstep"><div class="cn">${n}</div>
       <div><div class="ct">${t}</div><div class="cb">${b}</div></div></div>`;
 
-  // Names, call counts and timestamps deliberately not shown. Every session
-  // that ever touched this server was named by whoever opened it, which on a
-  // demo box means the panel filled with the names of our own test runs. The
-  // record still exists and is still auditable; it belongs on the Audit tab,
-  // where a reader is looking for who did what, and not here, where they are
-  // looking for whether the connector is on.
-  const status = c.connected
-    ? `<div class="cstat ok"><b>Connected.</b></div>`
-    : `<div class="cstat wait"><span class="spin"></span>
-         Waiting for a connector. This panel updates by itself the moment one arrives.</div>`;
+  // Nothing is drawn once a connector is attached. A green banner saying
+  // "Connected." is a banner reporting the absence of a problem, on a panel
+  // whose steps are only there to reach that state; the row in the systems
+  // table already carries the badge, and the Audit tab carries the calls.
+  // The waiting state stays, because that one is telling you something you
+  // cannot otherwise see: the panel is live and will change under you.
+  const status = c.connected ? '' :
+    `<div class="cstat wait"><span class="spin"></span>
+       Waiting for a connector. This panel updates by itself the moment one arrives.</div>`;
 
   const warn = c.public ? '' :
     `<div class="cstat warn">This is a local address. Claude connects from Anthropic's
@@ -1758,38 +1744,24 @@ async function loadClaude(){
   const wasOpen = new Set([...document.querySelectorAll('#claudepane details')]
     .filter(d => d.open).map(d => d.querySelector('summary')?.textContent.trim()));
 
-  // TWO AUDIENCES, and conflating them was the mistake.
-  //
-  // On Team and Enterprise the connector is added ONCE by an Owner and then
-  // appears in every colleague's list. They click Connect and never see a URL.
-  // So for a seventy person company this is one paste in total, not seventy, and
-  // the address belongs in front of the administrator only. Presenting everyone
-  // with the same "paste this" makes a solved problem look like a chore repeated
-  // per head.
+  // The connector is added ONCE by an Owner and then appears in every
+  // colleague's list, so the instructions were only ever for one person in the
+  // building. They are folded away rather than fronting the panel: on a server
+  // that is already connected, telling seventy people how to connect is telling
+  // them about a problem they do not have.
   $('#claudepane').innerHTML = `
     ${status}${warn}
-    <div class="paths">
-      <div class="path admin">
-        <div class="ph">You administer Claude for Planet Fitness</div>
-        <p class="cb">Add it <b>once</b>, under <b>Admin settings, Connectors</b>. It then
-          shows up in every colleague's connector list on its own. Nobody else copies
-          anything.</p>
-        <button class="btn big" onclick="startConnect()">Add for the organisation</button>
-        <div class="cb" style="margin-top:8px">Copies the address and opens Claude.
-          One paste, for all ${'70'} of you.</div>
-      </div>
-      <div class="path user">
-        <div class="ph">You are everyone else</div>
-        <p class="cb">Nothing to copy and no address to find. Once your administrator has
-          added it, open <b>Settings, Connectors</b>, find the entry marked
-          <span class="badge b-internal">custom</span> and click <b>Connect</b>.</p>
-        <a class="btn ghost" href="https://claude.ai/settings/connectors" target="_blank"
-           rel="noopener">Open my connectors</a>
-        <div class="cb" style="margin-top:8px">If it is not listed yet, your administrator
-          has not added it. Send them this page.</div>
-      </div>
-    </div>
     <div id="pasting" style="display:none"></div>
+    <!-- On its own line. Beside the Skill it inherited that caption's opening
+         words, and a button labelled "Add the connector" sitting next to the
+         sentence "does not connect anything" is a contradiction a reader has to
+         stop and resolve. -->
+    <div class="row">
+      <button class="btn sm" onclick="startConnect()">Add the connector</button>
+      <span class="cb">Copies the address and opens Claude at the right dialog. Added
+        <b>once</b> by an Owner under Admin settings, it then appears in every
+        colleague's connector list on its own.</span>
+    </div>
     <div class="row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)">
       <a class="btn sm ghost" href="/api/connect/skill.zip" download>Download the Skill</a>
       <span class="cb">Optional, and it <b>does not connect anything</b>. It teaches Claude
