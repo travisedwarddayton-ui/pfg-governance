@@ -683,8 +683,7 @@ th.pvcol{color:var(--accent)}
     <button class="active" data-tab="upload">Upload</button>
     <button data-tab="documents">Documents</button>
     <button data-tab="policies">Policies &amp; Rules</button>
-    <button data-tab="sources">Sources</button>
-    <button data-tab="claude">Claude</button>
+    <button data-tab="integrations">Integrations</button>
     <button data-tab="semantic">Semantic</button>
     <button data-tab="quality">Quality</button>
     <button data-tab="access">Access</button>
@@ -783,26 +782,19 @@ th.pvcol{color:var(--accent)}
 
 
 <!-- ------------------------------------------------------------------ CLAUDE -->
-<section id="claude">
-  <h2>Claude</h2>
-  <p class="lede">Where the governed corpus is consumed. Claude is not a source:
-     nothing flows in from here, and everything that flows out is logged before it
-     is answered.</p>
-  <!-- The live one gets its own panel. A "planned" toggle next to a working
-       connection would understate the only integration that actually runs. -->
+
+<!-- ================================================== SOURCES (gaps 1,2,3,12) -->
+<section id="integrations">
+  <h2>Integrations</h2>
+  <p class="lede">Every system PFG runs, and the assistant that reads the result.
+     Today documents arrive by hand; the tinted columns are what scheduled
+     ingestion would look like. <span class="gapref">GAPS 1, 2, 3, 12</span></p>
+
   <div class="card" id="claudecard">
     <h3>Connection</h3>
     <div id="claudepane"></div>
   </div>
 
-</section>
-
-<!-- ================================================== SOURCES (gaps 1,2,3,12) -->
-<section id="sources">
-  <h2>Sources <span class="pvb">Preview</span></h2>
-  <p class="lede">Where the corpus comes from. Today every document arrives by hand;
-     this is what connected, scheduled ingestion would look like.
-     <span class="gapref">GAPS 1, 2, 3, 12</span></p>
 
   <div class="card pv">
     <h3>Coverage <span class="pvb soon">Not built</span></h3>
@@ -1192,9 +1184,8 @@ function showTab(name){
   if(name==='policies') loadRules();
   if(name==='audit') loadAudit();
   if(name==='semantic') loadSemGrain();
-  if(name==='sources') loadSources();
-  if(name==='claude'){ loadClaude(); }
-  watchClaude(name==='claude');
+  if(name==='integrations'){ loadSources(); loadClaude(); }
+  watchClaude(name==='integrations');
   if(name==='sources'||name==='semantic'||name==='quality'||name==='access') mockTables();
 }
 function routeHash(){
@@ -1216,9 +1207,8 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if(b.dataset.tab==='policies') loadRules();
   if(b.dataset.tab==='audit') loadAudit();
   if(b.dataset.tab==='semantic') loadSemGrain();
-  if(b.dataset.tab==='sources') loadSources();
-  if(b.dataset.tab==='claude'){ loadClaude(); }
-  watchClaude(b.dataset.tab==='claude');
+  if(b.dataset.tab==='integrations'){ loadSources(); loadClaude(); }
+  watchClaude(b.dataset.tab==='integrations');
   if(b.dataset.tab==='sources'||b.dataset.tab==='semantic'||b.dataset.tab==='quality'||b.dataset.tab==='access') mockTables();
 });
 
@@ -1670,7 +1660,7 @@ async function loadInts(){
       <td data-k="node"><code>${esc(r.graph_node||'—')}</code></td>
       <td data-k="intstatus"><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
       <td data-k="action" class="right">${r.name==='Claude'
-        ? `<button class="btn sm" onclick="showTab('claude')">Connect</button>`
+        ? `<button class="btn sm" onclick="$('#claudecard').scrollIntoView({behavior:'smooth'})">Connect</button>`
         : `<button class="btn sm ${r.enabled?'danger':'ghost'}"
              onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button>`}</td>
     </tr>`).join('');
