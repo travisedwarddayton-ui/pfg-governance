@@ -877,21 +877,6 @@ th.pvcol{color:var(--accent)}
   </div>
 
 
-  <div class="card pv">
-    <h3>Coverage <span class="pvb soon">Not built</span></h3>
-    <div class="kv">
-      <div><div class="n">0</div><div class="l">connected</div></div>
-      <div><div class="n">32</div><div class="l">registered</div></div>
-      <div><div class="n">21</div><div class="l">documents, uploaded by hand</div></div>
-      <div><div class="n">0</div><div class="l">transactional rows</div></div>
-      <div><div class="n">never</div><div class="l">last scheduled sync</div></div>
-    </div>
-    <div class="pvnote">Two ingestion shapes, not one. Documents are chunked and
-      classified. Transactional rows carry a schema and a grain and need their own
-      pipeline, which does not exist. That distinction is why the top two ranked
-      initiatives are out of scope today.</div>
-  </div>
-
   <div class="card">
     <h3>Every system, registry and runtime in one place</h3>
     <p class="lede" style="margin:0 0 4px">The first five columns are live from the
@@ -1752,10 +1737,14 @@ async function loadClaude(){
   const step = (n,t,b) => `<div class="cstep"><div class="cn">${n}</div>
       <div><div class="ct">${t}</div><div class="cb">${b}</div></div></div>`;
 
+  // Names, call counts and timestamps deliberately not shown. Every session
+  // that ever touched this server was named by whoever opened it, which on a
+  // demo box means the panel filled with the names of our own test runs. The
+  // record still exists and is still auditable; it belongs on the Audit tab,
+  // where a reader is looking for who did what, and not here, where they are
+  // looking for whether the connector is on.
   const status = c.connected
-    ? `<div class="cstat ok"><b>Connected.</b> ${esc(c.connected_names.join(', '))}
-         &middot; ${c.calls} call${c.calls===1?'':'s'} recorded
-         ${c.last_call ? '&middot; last ' + esc(String(c.last_call.ts)).replace('T',' ').slice(0,19) : ''}</div>`
+    ? `<div class="cstat ok"><b>Connected.</b></div>`
     : `<div class="cstat wait"><span class="spin"></span>
          Waiting for a connector. This panel updates by itself the moment one arrives.</div>`;
 
@@ -1843,11 +1832,10 @@ async function loadClaude(){
       <div id="deploypaths"></div>
       <div id="agenttok"></div>
     </details>
-    ${c.clients.length ? `<div class="cclients">Registered: ` + c.clients.map(x =>
-        `<span class="badge ${x.live_tokens?'b-ready':'b-quarantined'}">${esc(x.client_name)}${
-          x.registrations>1?' &times;'+x.registrations:''}${x.live_tokens?'':' (no live token)'}</span>`
-        ).join(' ') +
-      ` <button class="btn xs ghost" onclick="resetClaude()">Revoke all</button></div>` : ''}`;
+    ${c.clients.length ? `<div class="cclients">` +
+      `${c.clients.length} registered client${c.clients.length===1?'':'s'}, ` +
+      `${c.clients.filter(x=>x.live_tokens).length} holding a live token ` +
+      `<button class="btn xs ghost" onclick="resetClaude()">Revoke all</button></div>` : ''}`;
   document.querySelectorAll('#claudepane details').forEach(d => {
     if(wasOpen.has(d.querySelector('summary')?.textContent.trim())) d.open = true;
   });
