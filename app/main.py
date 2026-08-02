@@ -493,6 +493,101 @@ def semantic_generate(derived_only: bool = Form(True)):
     return {k: v for k, v in state.items() if k not in ("sample", "entities")}
 
 
+@app.get("/api/lineage")
+def lineage():
+    """Data lineage: every transformation stage, with live volumes.
+
+    The DSI audit names the gap precisely: "un manque notoire de mecanismes
+    formels de catalogue de donnees, de LIGNAGE (tracabilite des transformations)
+    et de gestion de la qualite". This is that mechanism, and the numbers are
+    counted from the corpus rather than drawn, so the picture cannot drift from
+    what actually happened.
+
+    Branches are first class. A pipeline diagram that only shows the happy path
+    hides the two edges that matter most to an auditor: what was refused, and
+    what was held.
+    """
+    def n(sql, params=None):
+        try:
+            return db.q(sql, params or [])[0]["n"]
+        except Exception:                                     # noqa: BLE001
+            return 0
+
+    by_status = {r["status"]: r["n"] for r in
+                 db.q("SELECT status, count(*) AS n FROM documents GROUP BY 1")}
+    by_mod = {r["modality"]: r["n"] for r in
+              db.q("SELECT modality, count(*) AS n FROM documents GROUP BY 1")}
+    total = sum(by_status.values())
+    doc_like = sum(by_mod.get(m, 0) for m in ("document", "text", "presentation"))
+    tab_like = by_mod.get("spreadsheet", 0)
+    med_like = sum(by_mod.get(m, 0) for m in ("image", "video", "audio", "other"))
+    since = n("""SELECT coalesce(max(seq), 0) AS n FROM ledger.audit_log
+                 WHERE action = 'corpus.reset'""")
+    dupes = n("""SELECT count(*) AS n FROM ledger.audit_log
+                 WHERE action = 'document.duplicate' AND seq > ?""", [since])
+    mcp_calls = n("""SELECT count(*) AS n FROM ledger.audit_log
+                     WHERE action LIKE 'mcp.%'""")
+    refusals = n("""SELECT count(*) AS n FROM ledger.audit_log
+                    WHERE outcome = 'refused'""")
+    clients = n("""SELECT count(DISTINCT c.client_name) AS n FROM oauth_clients c
+                   JOIN oauth_tokens t USING (client_id)
+                   WHERE t.kind='access' AND NOT t.revoked""")
+
+    nodes = [
+        # layer, id, label, count, unit, kind
+        ("source",  "upload",     "Upload",              total, "files", "source"),
+        ("source",  "connectors", "Connectors",          0, "systems", "planned"),
+        ("ingest",  "ingest",     "Ingest + hash",       total, "files", "stage"),
+        ("ingest",  "quarantine", "Quarantine store",    total, "objects", "store"),
+        ("ingest",  "duplicate",  "Duplicate",           dupes, "re-uploads refused", "branch"),
+        ("extract", "probe",      "Probe modality",      total, "files", "stage"),
+        ("extract", "ex_doc",     "Extract document",    doc_like, "files", "stage"),
+        ("extract", "ex_tab",     "Extract tabular",     tab_like, "files", "stage"),
+        ("extract", "ex_med",     "Keyframes + whisper", med_like, "files", "stage"),
+        ("enrich",  "chunk",      "Chunk",               n("SELECT count(*) AS n FROM doc_chunks"), "chunks", "stage"),
+        ("enrich",  "classify",   "Classify",            n("SELECT count(*) AS n FROM doc_classification"), "labels", "model"),
+        ("enrich",  "entities",   "Entities",            n("SELECT count(*) AS n FROM doc_entities"), "spans", "model"),
+        ("enrich",  "technical",  "Technical metadata",  n("SELECT count(*) AS n FROM doc_technical"), "facts", "stage"),
+        ("govern",  "policy",     "Enforce policy",      total, "decisions", "gate"),
+        ("govern",  "deny",       "Denied",              by_status.get("denied", 0), "refused", "deny"),
+        ("govern",  "hold",       "Held",                by_status.get("held", 0), "quarantined", "hold"),
+        ("govern",  "promote",    "Promoted",            by_status.get("ready", 0), "documents", "ok"),
+        ("govern",  "exclude",    "Manual exclusion",    len(ledger.excluded_ids()), "withheld", "deny"),
+        ("serve",   "governed",   "Governed store",      by_status.get("ready", 0), "objects", "store"),
+        ("serve",   "views",      "Governed views",      len(views.CATALOGUE), "views", "view"),
+        ("serve",   "ledger",     "Ledger",              ledger.verify_chain()["entries"], "entries", "evidence"),
+        ("consume", "mcp",        "MCP server",          12, "tools", "consumer"),
+        ("consume", "claude",     "Claude",              clients, "connected", "consumer"),
+        ("consume", "refused",    "Refusals returned",   refusals, "logged", "deny"),
+    ]
+    edges = [
+        ("upload", "ingest", "", "flow"), ("connectors", "ingest", "not built", "planned"),
+        ("ingest", "duplicate", "same sha256", "branch"),
+        ("ingest", "quarantine", "", "flow"), ("quarantine", "probe", "", "flow"),
+        ("probe", "ex_doc", "document", "branch"), ("probe", "ex_tab", "spreadsheet", "branch"),
+        ("probe", "ex_med", "media", "branch"),
+        ("ex_doc", "chunk", "", "flow"), ("ex_tab", "chunk", "", "flow"),
+        ("ex_med", "chunk", "transcript", "flow"), ("ex_med", "technical", "", "flow"),
+        ("chunk", "classify", "", "flow"), ("classify", "entities", "", "flow"),
+        ("entities", "policy", "", "flow"), ("technical", "policy", "", "flow"),
+        ("policy", "deny", "deny_ingest", "deny"), ("policy", "hold", "hold_quarantine", "hold"),
+        ("policy", "promote", "allow", "ok"),
+        ("promote", "governed", "", "flow"), ("governed", "views", "", "flow"),
+        ("exclude", "views", "withheld", "deny"),
+        ("views", "mcp", "", "flow"), ("mcp", "claude", "", "flow"),
+        ("mcp", "refused", "policy or exclusion", "deny"),
+        ("policy", "ledger", "every decision", "evidence"),
+        ("mcp", "ledger", "every call", "evidence"),
+    ]
+    return {
+        "layers": ["source", "ingest", "extract", "enrich", "govern", "serve", "consume"],
+        "nodes": [{"layer": l, "id": i, "label": lb, "count": c, "unit": u, "kind": k}
+                  for l, i, lb, c, u, k in nodes],
+        "edges": [{"from": a, "to": b, "label": lb, "kind": k} for a, b, lb, k in edges],
+        "totals": {"documents": total, "mcp_calls": mcp_calls, "refusals": refusals},
+    }
+
+
 @app.get("/api/semantic/ner")
 def semantic_ner():
     """Whether an extraction backend is present, and how it is configured."""

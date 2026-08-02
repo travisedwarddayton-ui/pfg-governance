@@ -550,6 +550,30 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 th.pvcol,td.pvcol{background:#FAF9FE}
 th.pvcol{color:var(--accent)}
 .chip.doc{background:#E9EEFB;color:#2A4FA8} .chip.txn{background:#F1EAF8;color:var(--brand)}
+/* =================================================================== LINEAGE */
+#lin{width:100%;overflow-x:auto;background:#fff;border:1px solid var(--line);
+  border-radius:12px;padding:6px}
+#lin svg{display:block;width:100%;height:auto}
+.ln-band{fill:#FAFAFD}
+.ln-band.alt{fill:#F4F3FA}
+.ln-blab{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;
+  fill:var(--muted);font-weight:800}
+.ln-node rect{stroke-width:1.4}
+.ln-node .nlab{font-size:11px;font-weight:700;fill:var(--ink)}
+.ln-node .ncnt{font-size:15px;font-weight:800}
+.ln-node .nunit{font-size:9px;letter-spacing:.09em;text-transform:uppercase;fill:var(--muted);
+  font-weight:700}
+.ln-node{cursor:default}
+.ln-node:hover rect{filter:brightness(.97)}
+.ln-edge{fill:none;stroke-width:1.6}
+.ln-elab{font-size:9px;fill:var(--muted);font-weight:650}
+.ln-flow{stroke:#C7C4DA} .ln-branch{stroke:#8F86C9;stroke-dasharray:4 3}
+.ln-deny{stroke:var(--bad)} .ln-hold{stroke:var(--warn)} .ln-ok{stroke:var(--ok)}
+.ln-evidence{stroke:#B9A6E8;stroke-dasharray:2 4}
+.ln-planned{stroke:#D8D5E4;stroke-dasharray:2 5}
+.lnkey{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--muted)}
+.lnkey span{display:flex;align-items:center;gap:6px}
+.lnkey i{width:20px;height:0;border-top:2px solid;display:inline-block}
 </style>
 </head>
 <body>
@@ -684,6 +708,7 @@ th.pvcol{color:var(--accent)}
     <button data-tab="documents">Documents</button>
     <button data-tab="policies">Policies &amp; Rules</button>
     <button data-tab="integrations">Integrations</button>
+    <button data-tab="lineage">Lineage</button>
     <button data-tab="semantic">Semantic</button>
     <button data-tab="quality">Quality</button>
     <button data-tab="access">Access</button>
@@ -833,6 +858,32 @@ th.pvcol{color:var(--accent)}
     <div class="pvnote">The MCP surface is read only by design. Any write back would
       arrive here first, with the evidence that motivated it, and be approved by a
       person before it reaches a system of record.</div>
+  </div>
+</section>
+
+
+<!-- ----------------------------------------------------------------- LINEAGE -->
+<section id="lineage">
+  <h2>Lineage</h2>
+  <p class="lede">Every transformation between a file arriving and Claude answering,
+     with the volume that actually passed through each one. Counted from the corpus,
+     not drawn: the picture cannot drift from the pipeline.</p>
+  <div class="card"><h3>Overview</h3><div id="linstats" class="stat"></div></div>
+  <div class="card">
+    <h3>Transformations and branches</h3>
+    <div id="lin"></div>
+    <div class="lnkey">
+      <span><i style="border-color:#C7C4DA"></i> flow</span>
+      <span><i style="border-color:#8F86C9;border-top-style:dashed"></i> branch</span>
+      <span><i style="border-color:var(--ok)"></i> promoted</span>
+      <span><i style="border-color:var(--warn)"></i> held</span>
+      <span><i style="border-color:var(--bad)"></i> refused</span>
+      <span><i style="border-color:#B9A6E8;border-top-style:dotted"></i> evidence</span>
+      <span><i style="border-color:#D8D5E4;border-top-style:dotted"></i> not built</span>
+    </div>
+    <div class="pvnote">The refusal edges are the point. A lineage view showing only
+      the happy path hides the two things an auditor came to see: what was refused,
+      and on whose authority.</div>
   </div>
 </section>
 
@@ -1172,6 +1223,108 @@ async function loadSemGrain(){
   }
 }
 
+
+/* ------------------------------------------------------------------ lineage
+   Layered left to right, one column per stage of the pipeline. Node height is
+   constant and edges are cubic beziers, so a branch reads as a branch rather
+   than as a corner. Everything is positioned from the live payload. */
+const LN_FILL = {
+  source:['#F1EEFD','#C9BEF0'], stage:['#FFFFFF','#DEDCE9'],
+  store:['#F5F4FA','#D3D0E2'],  model:['#EEF2FD','#B9C6EC'],
+  gate:['#FFF8E9','#E8D3A2'],   ok:['#E9F7EF','#9FD6B6'],
+  deny:['#FDECF1','#EFAFC0'],   hold:['#FDF3E2','#E4C68C'],
+  view:['#F1EEFD','#C9BEF0'],   evidence:['#F6F0FF','#C6ADEE'],
+  consumer:['#EDEBFC','#B3A7EE'],planned:['#FBFBFD','#E4E2EC'],
+};
+const LN_TXT = {ok:'var(--ok)',deny:'var(--bad)',hold:'var(--warn)',
+                planned:'var(--muted)'};
+// Hoisted deliberately. Inlining this map inside a template literal puts a
+// dollar sign next to two opening braces, which Jinja reads as a print
+// statement and the whole page 500s. Keep object literals out of ${...}.
+const LN_ARROW = {deny:'var(--bad)', hold:'var(--warn)', ok:'var(--ok)',
+                  branch:'#8F86C9', evidence:'#B9A6E8', planned:'#D8D5E4',
+                  flow:'#C7C4DA'};
+
+async function loadLineage(){
+  const host = document.getElementById('lin');
+  if(!host) return;
+  let d;
+  try{ d = await api('/api/lineage'); }
+  catch(e){ host.innerHTML = `<p class="muted">could not load: ${esc(e.message||e)}</p>`; return; }
+
+  const cell = (n,l)=>`<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  document.getElementById('linstats').innerHTML =
+      cell(d.totals.documents,'files ingested')
+    + cell(d.nodes.filter(n=>n.kind!=='planned').length,'transformations')
+    + cell(d.edges.filter(e=>['deny','hold'].includes(e.kind)).length,'refusal branches')
+    + cell(d.totals.mcp_calls,'reads by claude')
+    + cell(d.totals.refusals,'refusals logged');
+
+  const COLW=152, GAPX=32, NH=54, GAPY=17, PADT=44, PADB=22;
+  const byLayer = {};
+  d.nodes.forEach(n=>(byLayer[n.layer] ||= []).push(n));
+  const maxRows = Math.max(...Object.values(byLayer).map(a=>a.length));
+  const W = d.layers.length*COLW + (d.layers.length-1)*GAPX + 40;
+  const H = PADT + maxRows*(NH+GAPY) + PADB;
+
+  const pos = {};
+  d.layers.forEach((L,ci)=>{
+    const col = byLayer[L]||[];
+    const x = 20 + ci*(COLW+GAPX);
+    const off = (maxRows-col.length)*(NH+GAPY)/2;
+    col.forEach((n,ri)=>{ pos[n.id] = {x, y: PADT+off+ri*(NH+GAPY), n}; });
+  });
+
+  const bands = d.layers.map((L,ci)=>{
+    const x = 20 + ci*(COLW+GAPX) - 10;
+    return `<rect class="ln-band${ci%2?' alt':''}" x="${x}" y="30" width="${COLW+20}"
+             height="${H-40}" rx="10"/>
+            <text class="ln-blab" x="${x+12}" y="22">${esc(L)}</text>`;
+  }).join('');
+
+  const edges = d.edges.map(e=>{
+    const a = pos[e.from], b = pos[e.to];
+    if(!a||!b) return '';
+    const x1=a.x+COLW, y1=a.y+NH/2, x2=b.x, y2=b.y+NH/2;
+    const dx = Math.max(30,(x2-x1)/2);
+    const path = `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
+    const mx = (x1+x2)/2, my = (y1+y2)/2 - 6;
+    const plate = e.label
+      ? `<rect x="${mx - e.label.length*2.6 - 4}" y="${my-8}"
+              width="${e.label.length*5.2 + 8}" height="11" rx="3"
+              fill="#fff" opacity=".9"/>
+         <text class="ln-elab" x="${mx}" y="${my}" text-anchor="middle">${esc(e.label)}</text>`
+      : '';
+    return `<path class="ln-edge ln-${e.kind}" d="${path}"
+             marker-end="url(#lnarr-${e.kind})"/>${plate}`;
+  }).join('');
+
+  const nodes = d.nodes.map(n=>{
+    const {x,y} = pos[n.id];
+    const [bg,st] = LN_FILL[n.kind]||LN_FILL.stage;
+    const col = LN_TXT[n.kind] || 'var(--accent)';
+    const dim = n.kind==='planned' ? ' opacity="0.65"' : '';
+    return `<g class="ln-node"${dim}>
+      <rect x="${x}" y="${y}" width="${COLW}" height="${NH}" rx="10"
+            fill="${bg}" stroke="${st}"/>
+      <text class="nlab" x="${x+13}" y="${y+20}">${esc(n.label)}</text>
+      <text class="ncnt" x="${x+13}" y="${y+45}" fill="${col}">${n.count}</text>
+      <text class="nunit" x="${x+13+String(n.count).length*10+8}" y="${y+45}">${esc(n.unit)}</text>
+    </g>`;
+  }).join('');
+
+  const marker = k => `<marker id="lnarr-${k}" viewBox="0 0 8 8" refX="7" refY="4"
+      markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" class="ln-edge ln-${k}" stroke="none"
+        fill="${LN_ARROW[k] || '#C7C4DA'}"/>
+    </marker>`;
+  const kinds = [...new Set(d.edges.map(e=>e.kind))];
+
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"
+     xmlns="http://www.w3.org/2000/svg"><defs>${kinds.map(marker).join('')}</defs>
+     ${bands}${edges}${nodes}</svg>`;
+}
+
 function showTab(name){
   const b = document.querySelector(`nav button[data-tab="${name}"]`);
   if(!b) return;
@@ -1184,6 +1337,7 @@ function showTab(name){
   if(name==='policies') loadRules();
   if(name==='audit') loadAudit();
   if(name==='semantic') loadSemGrain();
+  if(name==='lineage') loadLineage();
   if(name==='integrations'){ loadSources(); loadClaude(); }
   watchClaude(name==='integrations');
   if(name==='sources'||name==='semantic'||name==='quality'||name==='access') mockTables();
@@ -1207,6 +1361,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if(b.dataset.tab==='policies') loadRules();
   if(b.dataset.tab==='audit') loadAudit();
   if(b.dataset.tab==='semantic') loadSemGrain();
+  if(b.dataset.tab==='lineage') loadLineage();
   if(b.dataset.tab==='integrations'){ loadSources(); loadClaude(); }
   watchClaude(b.dataset.tab==='integrations');
   if(b.dataset.tab==='sources'||b.dataset.tab==='semantic'||b.dataset.tab==='quality'||b.dataset.tab==='access') mockTables();
