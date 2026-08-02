@@ -29,27 +29,44 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font
   -webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-decoration:none}
 
-/* ------------------------------------------------------------------ top bar */
-header{background:#fff;border-bottom:1px solid var(--line);padding:0 26px;height:64px;
-  display:flex;align-items:center;gap:26px;position:sticky;top:0;z-index:30}
-header .brand{display:flex;align-items:center;gap:11px;flex-shrink:0}
-header .logo{width:38px;height:38px;border-radius:9px;background:var(--brand);color:#fff;
-  display:grid;place-items:center;font-weight:800;font-size:15px;letter-spacing:.5px}
-header h1{margin:0;font-size:16.5px;font-weight:800;letter-spacing:.4px;color:var(--ink);
-  text-transform:uppercase}
-header .sub{margin:1px 0 0;font-size:11px;color:var(--muted);font-weight:500}
+/* --------------------------------------------------------------- left rail
+   Nine destinations had outgrown a horizontal bar: it wrapped at laptop widths
+   and its order carried no meaning beyond what happened to fit. A rail gives
+   each one a full line and, more usefully, room to group them by what a person
+   came to do: put data in, understand it, govern it. */
+body{display:flex;min-height:100vh}
+header{background:#fff;border-right:1px solid var(--line);width:236px;flex-shrink:0;
+  display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+  overflow-y:auto;z-index:30}
+header .brand{display:flex;align-items:center;gap:11px;flex-shrink:0;
+  padding:19px 16px 17px;border-bottom:1px solid var(--line-2)}
+header .logo{width:36px;height:36px;border-radius:9px;background:var(--brand);color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:14px;letter-spacing:.5px;
+  flex-shrink:0}
+header h1{margin:0;font-size:14px;font-weight:800;letter-spacing:.4px;color:var(--ink);
+  text-transform:uppercase;line-height:1.2}
+header .sub{margin:2px 0 0;font-size:10.5px;color:var(--muted);font-weight:500}
 header .spacer{flex:1}
+header > .skip{margin:0;text-align:left;border-top:1px solid var(--line-2);
+  padding:13px 18px !important}
+nav .grp{font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);
+  font-weight:800;padding:15px 12px 6px}
+nav .grp:first-child{padding-top:6px}
 .pill{font-size:11.5px;padding:5px 12px;border-radius:999px;background:var(--panel-2);
   border:1px solid var(--line);color:var(--muted);font-weight:600;white-space:nowrap}
 .pill.on{background:var(--ok-bg);color:var(--ok);border-color:transparent}
 .pill.off{background:var(--bad-bg);color:var(--bad);border-color:transparent}
 
-nav{display:flex;gap:4px;align-items:center}
-nav button{background:none;border:none;color:var(--ink-2);padding:8px 14px;font-size:13.5px;
-  font-weight:600;cursor:pointer;font-family:inherit;border-radius:8px;white-space:nowrap}
-nav button.active{color:var(--accent);background:var(--accent-soft)}
+nav{display:flex;flex-direction:column;align-items:stretch;gap:1px;padding:8px 10px 14px;
+  flex:1}
+nav button{background:none;border:none;color:var(--ink-2);padding:9px 12px;font-size:13.5px;
+  font-weight:600;cursor:pointer;font-family:inherit;border-radius:8px;white-space:nowrap;
+  display:flex;align-items:center;gap:10px;text-align:left}
+nav button .ic{width:16px;flex-shrink:0;text-align:center;font-size:13px;opacity:.75}
+nav button.active{color:var(--accent);background:var(--accent-soft);font-weight:700}
+nav button.active .ic{opacity:1}
 
-main{padding:26px;max-width:1400px;margin:0 auto}
+main{flex:1;min-width:0;padding:26px 28px 48px;max-width:1400px}
 section{display:none} section.active{display:block}
 h2{font-size:19px;margin:0 0 4px;font-weight:750;letter-spacing:-.2px}
 .lede{color:var(--muted);margin:0 0 18px;font-size:13.5px;line-height:1.5}
@@ -287,20 +304,33 @@ body.locked{overflow:hidden}
      A cut off fourth tab is a standard, self explanatory affordance, and
      showTab() scrolls the active one into view so a deep link never lands on
      a strip that appears to have no selection. */
-  header{height:auto;padding:0;gap:0;flex-wrap:wrap;align-items:center;
+  /* The rail unwinds back into a top bar. A 236px column on a 390px screen
+     leaves no page, and a phone has vertical room to spare, which is the one
+     thing the rail was buying. */
+  body{display:block}
+  header{position:static;width:auto;height:auto;max-height:none;overflow:visible;
+    flex-direction:row;border-right:none;border-bottom:1px solid var(--line);
+    padding:0;gap:0;flex-wrap:wrap;align-items:center;
     padding-top:env(safe-area-inset-top)}
-  header .brand{order:1;padding:9px 0 9px max(14px,env(safe-area-inset-left));gap:9px}
+  header .brand{order:1;padding:9px 0 9px max(14px,env(safe-area-inset-left));gap:9px;
+    border-bottom:none}
   header .logo{width:32px;height:32px;border-radius:8px;font-size:13px}
   header h1{font-size:14px}
   header .spacer{order:2;flex:1}
   header > .skip{order:3;margin-right:max(6px,env(safe-area-inset-right));
-    min-height:44px;display:flex;align-items:center}
+    min-height:44px;display:flex;align-items:center;border-top:none;
+    padding:0 11px !important}
 
   nav{order:4;flex:0 0 100%;width:100%;border-top:1px solid var(--line-2);
+    flex-direction:row;align-items:center;
     overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
     scroll-snap-type:x proximity;scrollbar-width:none;gap:0;
     padding:0 max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left))}
   nav::-webkit-scrollbar{display:none}
+  /* The group headings are a rail affordance. In a horizontal strip they would
+     be three more things to scroll past on the way to the tab you wanted. */
+  nav .grp{display:none}
+  nav button .ic{display:none}
   nav button{flex:0 0 auto;min-height:44px;display:flex;align-items:center;
     padding:0 13px;border-radius:0;scroll-snap-align:center;font-size:13.5px}
   /* A pill inside a scrolling strip reads as a floating chip. An underline is
@@ -550,22 +580,40 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 th.pvcol,td.pvcol{background:#FAF9FE}
 th.pvcol{color:var(--accent)}
 .chip.doc{background:#E9EEFB;color:#2A4FA8} .chip.txn{background:#F1EAF8;color:var(--brand)}
-/* =================================================================== LINEAGE */
-#lin{width:100%;overflow-x:auto;background:#fff;border:1px solid var(--line);
-  border-radius:12px;padding:6px}
-#lin svg{display:block;width:100%;height:auto}
-.ln-band{fill:#FAFAFD}
-.ln-band.alt{fill:#F4F3FA}
-.ln-blab{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;
-  fill:var(--muted);font-weight:800}
-.ln-node rect{stroke-width:1.4}
-.ln-node .nlab{font-size:11px;font-weight:700;fill:var(--ink)}
-.ln-node .ncnt{font-size:15px;font-weight:800}
-.ln-node .nunit{font-size:9px;letter-spacing:.09em;text-transform:uppercase;fill:var(--muted);
-  font-weight:700}
+/* =================================================================== LINEAGE
+   Drawn at natural size and panned, rather than scaled to fit. Seven stages of
+   card sized nodes do not fit a laptop, and shrinking them to fit is how a
+   lineage diagram becomes decoration: the labels go first, and a node you
+   cannot read is a node you cannot audit. */
+#lin{width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;
+  padding:10px;overflow-x:auto;overscroll-behavior-x:contain}
+#lin svg{display:block}
+.lncount{font-size:12px;color:var(--muted);font-weight:600;margin:0 0 10px}
+.lncount b{color:var(--ink-2);font-weight:700}
+/* A hard right edge on a scrolling diagram reads as the end of the diagram.
+   The fade says there is more, and it is removed once there is not. */
+.linscroll{position:relative}
+.linscroll.more::after{content:'';position:absolute;top:1px;right:1px;bottom:1px;
+  width:52px;border-radius:0 12px 12px 0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(255,255,255,0),#fff 75%)}
+.lnpan{font-style:italic}
+/* A dashed container is how a catalogue shows "these belong together" without
+   claiming they are one thing. */
+.ln-grp{fill:#FCFCFE;stroke:#CFC9E6;stroke-width:1.3;stroke-dasharray:5 4}
+.ln-gchip{fill:#fff}
+.ln-glab{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;
+  fill:var(--accent);font-weight:800}
+.ln-gn{font-size:9.5px;fill:var(--muted);font-weight:650;letter-spacing:0}
+.ln-card{fill:#fff;stroke:#E4E2EE;stroke-width:1.2}
+.ln-node:hover .ln-card{stroke:var(--accent)}
 .ln-node{cursor:default}
-.ln-node:hover rect{filter:brightness(.97)}
-.ln-edge{fill:none;stroke-width:1.6}
+.ln-node .nlab{font-size:12.5px;font-weight:750;fill:var(--ink)}
+.ln-node .nsub{font-size:10.5px;fill:var(--muted);font-weight:600}
+.ln-node .nnum{font-size:11.5px;font-weight:800}
+.ln-node .nico{font-size:14px;font-weight:700;text-anchor:middle}
+.ln-junc{fill:#fff;stroke:#B9B3D4;stroke-width:1.3}
+.ln-juncb{stroke:#8F86C9;stroke-width:1.4}
+.ln-edge{fill:none;stroke-width:1.5}
 .ln-elab{font-size:9px;fill:var(--muted);font-weight:650}
 .ln-flow{stroke:#C7C4DA} .ln-branch{stroke:#8F86C9;stroke-dasharray:4 3}
 .ln-deny{stroke:var(--bad)} .ln-hold{stroke:var(--warn)} .ln-ok{stroke:var(--ok)}
@@ -703,16 +751,24 @@ th.pvcol{color:var(--accent)}
       <p class="sub">AI Governance Layer</p>
     </div>
   </div>
+  <!-- Grouped by what a person came to do, not by what fit on one line. The
+       three headings are the product in order: get data in, understand it,
+       govern it. A visitor who reads only the headings still knows the shape. -->
   <nav>
-    <button class="active" data-tab="upload">Upload</button>
-    <button data-tab="documents">Documents</button>
-    <button data-tab="policies">Policies &amp; Rules</button>
-    <button data-tab="integrations">Integrations</button>
-    <button data-tab="lineage">Lineage</button>
-    <button data-tab="semantic">Semantic</button>
-    <button data-tab="quality">Quality</button>
-    <button data-tab="access">Access</button>
-    <button data-tab="audit">Audit</button>
+    <div class="grp">Data</div>
+    <button class="active" data-tab="upload"><span class="ic">&#8593;</span>Upload</button>
+    <button data-tab="documents"><span class="ic">&#9636;</span>Documents</button>
+    <button data-tab="integrations"><span class="ic">&#8644;</span>Integrations</button>
+
+    <div class="grp">Understand</div>
+    <button data-tab="lineage"><span class="ic">&#8916;</span>Lineage</button>
+    <button data-tab="semantic"><span class="ic">&#9672;</span>Semantic</button>
+    <button data-tab="quality"><span class="ic">&#10003;</span>Quality</button>
+
+    <div class="grp">Govern</div>
+    <button data-tab="policies"><span class="ic">&#9878;</span>Policies &amp; Rules</button>
+    <button data-tab="access"><span class="ic">&#8856;</span>Access</button>
+    <button data-tab="audit"><span class="ic">&#9776;</span>Audit</button>
   </nav>
   <div class="spacer"></div>
   <button class="skip" style="background:none;border:none;color:var(--muted);font-size:12.5px;
@@ -871,7 +927,7 @@ th.pvcol{color:var(--accent)}
   <div class="card"><h3>Overview</h3><div id="linstats" class="stat"></div></div>
   <div class="card">
     <h3>Transformations and branches</h3>
-    <div id="lin"></div>
+    <div class="linscroll"><div id="lin"></div></div>
     <div class="lnkey">
       <span><i style="border-color:#C7C4DA"></i> flow</span>
       <span><i style="border-color:#8F86C9;border-top-style:dashed"></i> branch</span>
@@ -1244,6 +1300,36 @@ const LN_TXT = {ok:'var(--ok)',deny:'var(--bad)',hold:'var(--warn)',
 const LN_ARROW = {deny:'var(--bad)', hold:'var(--warn)', ok:'var(--ok)',
                   branch:'#8F86C9', evidence:'#B9A6E8', planned:'#D8D5E4',
                   flow:'#C7C4DA'};
+const LN_ICON = {source:'↑', stage:'▸', store:'▤', model:'◈',
+                 gate:'⚖', ok:'✓', deny:'✕', hold:'‖',
+                 view:'▦', evidence:'☰', consumer:'◎',
+                 planned:'○'};
+const LN_ICOC = {source:'#6D5BC7', stage:'#79748E', store:'#6D5BC7', model:'#4C63B6',
+                 gate:'#B07B20', ok:'#1D8A55', deny:'#C0335C', hold:'#B07B20',
+                 view:'#6D5BC7', evidence:'#8A5FD0', consumer:'#5B4BC4',
+                 planned:'#A9A5B8'};
+
+/* Two routings, because there are two kinds of edge here and drawing them the
+   same way is what made the old diagram hard to read.
+   Across stages: a flat S from one card's right edge to the next card's left.
+   Within a stage: a bow to the LEFT of the column, so a fan out reads as a fan
+   out instead of a line that vanishes behind the sibling in between. */
+function lnAcross(x1, y1, x2, y2){
+  // A backward edge leaves the left face and enters the right one. Mirroring the
+  // control points keeps its arrow pointing the way the data actually moves;
+  // reusing the forward routing would bulge the curve straight through its own
+  // source card. The only backward edge here is the ledger writing evidence.
+  const back = x2 < x1, s = back ? -1 : 1;
+  const dx = Math.max(34, Math.abs(x2 - x1) / 2) * s;
+  return `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
+}
+function lnBow(skip){ return Math.min(44, 20 + 9 * Math.max(0, skip - 1)); }
+function lnWithin(x, y1, y2, skip){
+  // Capped, because a bow wider than the gutter reaches into the previous stage
+  // and starts looking like an edge between them.
+  const b = lnBow(skip);
+  return `M${x},${y1} C${x-b},${y1} ${x-b},${y2} ${x},${y2}`;
+}
 
 async function loadLineage(){
   const host = document.getElementById('lin');
@@ -1260,56 +1346,119 @@ async function loadLineage(){
     + cell(d.totals.mcp_calls,'reads by claude')
     + cell(d.totals.refusals,'refusals logged');
 
-  const COLW=152, GAPX=32, NH=54, GAPY=17, PADT=44, PADB=22;
+  // One dashed container per stage, cards inside. Within a stage the nodes are
+  // ordered by how far they sit from that stage's entry point, so a parent is
+  // always above the children it fans out to and the bows never run backwards.
+  const CW=182, CH=64, GAPX=68, GAPY=17, PADT=44, PADB=20, ML=42, MR=22;
   const byLayer = {};
   d.nodes.forEach(n=>(byLayer[n.layer] ||= []).push(n));
+  const layerOf = {}; d.nodes.forEach(n=>{ layerOf[n.id] = n.layer; });
+  const within = d.edges.filter(e=>layerOf[e.from] && layerOf[e.from]===layerOf[e.to]);
+
+  const depth = {};
+  d.nodes.forEach(n=>{ depth[n.id] = 0; });
+  for(let pass=0; pass<8; pass++){
+    within.forEach(e=>{
+      if(depth[e.to] < depth[e.from] + 1) depth[e.to] = depth[e.from] + 1;
+    });
+  }
+  Object.values(byLayer).forEach(col=>col.sort((a,b)=>depth[a.id]-depth[b.id]));
+
   const maxRows = Math.max(...Object.values(byLayer).map(a=>a.length));
-  const W = d.layers.length*COLW + (d.layers.length-1)*GAPX + 40;
-  const H = PADT + maxRows*(NH+GAPY) + PADB;
+  const W = ML + d.layers.length*CW + (d.layers.length-1)*GAPX + MR;
+  const H = PADT + maxRows*CH + (maxRows-1)*GAPY + PADB;
 
   const pos = {};
   d.layers.forEach((L,ci)=>{
     const col = byLayer[L]||[];
-    const x = 20 + ci*(COLW+GAPX);
-    const off = (maxRows-col.length)*(NH+GAPY)/2;
-    col.forEach((n,ri)=>{ pos[n.id] = {x, y: PADT+off+ri*(NH+GAPY), n}; });
+    const x = ML + ci*(CW+GAPX);
+    const off = (maxRows-col.length)*(CH+GAPY)/2;
+    col.forEach((n,ri)=>{ pos[n.id] = {x, y: PADT+off+ri*(CH+GAPY), n, row: ri}; });
   });
 
-  const bands = d.layers.map((L,ci)=>{
-    const x = 20 + ci*(COLW+GAPX) - 10;
-    return `<rect class="ln-band${ci%2?' alt':''}" x="${x}" y="30" width="${COLW+20}"
-             height="${H-40}" rx="10"/>
-            <text class="ln-blab" x="${x+12}" y="22">${esc(L)}</text>`;
+  // A dashed container is how a catalogue says "these belong together" without
+  // claiming they are one thing. Each one is drawn to its own contents, so a
+  // two node stage looks like a two node stage rather than a mostly empty box
+  // padded out to match the busiest column on the page.
+  const groups = d.layers.map((L,ci)=>{
+    const col = byLayer[L]||[];
+    if(!col.length) return '';
+    const x  = ML + ci*(CW+GAPX) - 13;
+    const gy = pos[col[0].id].y - 15;
+    const gh = pos[col[col.length-1].id].y + CH + 15 - gy;
+    const nlab = `${col.length} ${col.length===1?'node':'nodes'}`;
+    return `<rect class="ln-grp" x="${x}" y="${gy}" width="${CW+26}"
+              height="${gh}" rx="11"/>
+      <rect class="ln-gchip" x="${x+12}" y="${gy-8}" width="${L.length*6.6+58}"
+              height="15" rx="4"/>
+      <text class="ln-glab" x="${x+18}" y="${gy+3}">${esc(L)}<tspan class="ln-gn"
+              dx="9">${nlab}</tspan></text>`;
   }).join('');
 
+  // A node with more than one outgoing edge is a decision. Marking the split
+  // point is the difference between reading a branch and inferring one.
+  const fanL = {}, fanR = {};
+  d.edges.forEach(e=>{
+    const same = layerOf[e.from]===layerOf[e.to];
+    const m = same ? fanL : fanR;
+    m[e.from] = (m[e.from]||0) + 1;
+  });
+
+  const elabels = [];
   const edges = d.edges.map(e=>{
     const a = pos[e.from], b = pos[e.to];
     if(!a||!b) return '';
-    const x1=a.x+COLW, y1=a.y+NH/2, x2=b.x, y2=b.y+NH/2;
-    const dx = Math.max(30,(x2-x1)/2);
-    const path = `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
-    const mx = (x1+x2)/2, my = (y1+y2)/2 - 6;
-    const plate = e.label
-      ? `<rect x="${mx - e.label.length*2.6 - 4}" y="${my-8}"
-              width="${e.label.length*5.2 + 8}" height="11" rx="3"
-              fill="#fff" opacity=".9"/>
-         <text class="ln-elab" x="${mx}" y="${my}" text-anchor="middle">${esc(e.label)}</text>`
-      : '';
+    const same = layerOf[e.from]===layerOf[e.to];
+    let path, lx, ly, anchor;
+    if(same){
+      const y1=a.y+CH/2, y2=b.y+CH/2, skip=Math.abs(b.row-a.row);
+      path = lnWithin(a.x, y1, y2, skip);
+      // Anchored at the end so the label only ever grows away from its column.
+      // Centred, a long one like "hold_quarantine" straddles the dashed border
+      // and lands on top of the card it is describing.
+      lx = a.x - 9; ly = (y1+y2)/2; anchor = 'end';
+    } else {
+      const back = d.layers.indexOf(layerOf[e.to]) < d.layers.indexOf(layerOf[e.from]);
+      const x1 = back ? a.x : a.x+CW, x2 = back ? b.x+CW : b.x;
+      const y1 = a.y+CH/2, y2 = b.y+CH/2;
+      path = lnAcross(x1, y1, x2, y2);
+      lx = (x1+x2)/2; ly = (y1+y2)/2 - 6; anchor = 'middle';
+    }
+    if(e.label){
+      const lw = e.label.length*5.4 + 10;
+      // Collected rather than emitted here, so every label can be drawn last.
+      // A branch condition that a card is painted over is worse than no label:
+      // "hold_quarantine" clipped to "ld_quarantine" is a different word.
+      elabels.push(`<rect x="${anchor==='end' ? lx - lw + 5 : lx - lw/2}" y="${ly-9}"
+              width="${lw}" height="12" rx="3" fill="#fff" opacity=".96"/>
+         <text class="ln-elab" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(e.label)}</text>`);
+    }
     return `<path class="ln-edge ln-${e.kind}" d="${path}"
-             marker-end="url(#lnarr-${e.kind})"/>${plate}`;
+             marker-end="url(#lnarr-${e.kind})"/>`;
+  }).join('');
+
+  const dot = (cx,cy)=>`<circle class="ln-junc" cx="${cx}" cy="${cy}" r="5.5"/>
+      <path class="ln-juncb" d="M${cx-2.6},${cy} H${cx+2.6}"/>`;
+  const juncs = d.nodes.filter(n=>pos[n.id]).map(n=>{
+    const a = pos[n.id];
+    return ((fanL[n.id]||0) > 1 ? dot(a.x, a.y+CH/2) : '')
+         + ((fanR[n.id]||0) > 1 ? dot(a.x+CW, a.y+CH/2) : '');
   }).join('');
 
   const nodes = d.nodes.map(n=>{
     const {x,y} = pos[n.id];
-    const [bg,st] = LN_FILL[n.kind]||LN_FILL.stage;
+    const [tile] = LN_FILL[n.kind]||LN_FILL.stage;
     const col = LN_TXT[n.kind] || 'var(--accent)';
-    const dim = n.kind==='planned' ? ' opacity="0.65"' : '';
+    const dim = n.kind==='planned' ? ' opacity="0.7"' : '';
     return `<g class="ln-node"${dim}>
-      <rect x="${x}" y="${y}" width="${COLW}" height="${NH}" rx="10"
-            fill="${bg}" stroke="${st}"/>
-      <text class="nlab" x="${x+13}" y="${y+20}">${esc(n.label)}</text>
-      <text class="ncnt" x="${x+13}" y="${y+45}" fill="${col}">${n.count}</text>
-      <text class="nunit" x="${x+13+String(n.count).length*10+8}" y="${y+45}">${esc(n.unit)}</text>
+      <rect class="ln-card" x="${x}" y="${y}" width="${CW}" height="${CH}" rx="9"
+            filter="url(#lnshadow)"/>
+      <rect x="${x+12}" y="${y+17}" width="30" height="30" rx="7" fill="${tile}"/>
+      <text class="nico" x="${x+27}" y="${y+37}"
+            fill="${LN_ICOC[n.kind]||'#79748E'}">${LN_ICON[n.kind]||'▸'}</text>
+      <text class="nlab" x="${x+50}" y="${y+28}">${esc(n.label)}</text>
+      <text class="nsub" x="${x+50}" y="${y+45}"><tspan class="nnum"
+        fill="${col}">${n.count}</tspan><tspan dx="5">${esc(n.unit)}</tspan></text>
     </g>`;
   }).join('');
 
@@ -1320,9 +1469,28 @@ async function loadLineage(){
     </marker>`;
   const kinds = [...new Set(d.edges.map(e=>e.kind))];
 
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"
-     xmlns="http://www.w3.org/2000/svg"><defs>${kinds.map(marker).join('')}</defs>
-     ${bands}${edges}${nodes}</svg>`;
+  host.innerHTML =
+    `<p class="lncount">Showing <b>${d.layers.length}</b> stages,
+      <b>${d.nodes.length}</b> nodes, <b>${d.edges.length}</b> links
+      <span class="lnpan" id="lnpan"></span></p>
+     <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"
+       xmlns="http://www.w3.org/2000/svg"><defs>${kinds.map(marker).join('')}
+       <filter id="lnshadow" x="-12%" y="-12%" width="124%" height="140%">
+         <feDropShadow dx="0" dy="1" stdDeviation="1.4" flood-color="#2C2A45"
+           flood-opacity="0.10"/>
+       </filter></defs>
+     ${groups}${edges}${juncs}${nodes}${elabels.join('')}</svg>`;
+
+  const wrap = host.parentElement;
+  const sync = ()=>{
+    const more = host.scrollWidth - host.clientWidth - host.scrollLeft > 8;
+    wrap.classList.toggle('more', more);
+    const p = document.getElementById('lnpan');
+    if(p) p.textContent = (host.scrollWidth > host.clientWidth + 8)
+      ? '· scroll sideways for the remaining stages' : '';
+  };
+  host.onscroll = sync; sync();
+  addEventListener('resize', sync, {once:true});
 }
 
 function showTab(name){
