@@ -422,6 +422,52 @@ def connect_skill(request: Request):
                              "Cache-Control": "no-store, max-age=0"})
 
 
+@app.post("/api/corpus/reset")
+def corpus_reset(confirm: str = Form("")):
+    """Empty the corpus so a demo can be run from scratch.
+
+    Deliberately NOT implemented as a loop over erase_document(). Erasure is the
+    data subject right: it issues a certificate and writes to the compliance
+    register. Thirteen fabricated certificates for a demo reset would corrupt the
+    one register an auditor actually reads, and would make a real erasure
+    indistinguishable from housekeeping.
+
+    So this is its own action, named as itself in the chain. The chain is append
+    only and is NOT touched: the record that a corpus existed and was reset
+    survives the reset, which is the point of having it.
+    """
+    if confirm != "RESET":
+        raise HTTPException(400, "pass confirm=RESET")
+    before = db.q("SELECT count(*) AS n FROM documents")[0]["n"]
+    objects = 0
+    for row in db.q("SELECT bucket, object_key FROM documents WHERE object_key IS NOT NULL"):
+        for b in (config.BUCKET_GOVERNED, config.BUCKET_QUARANTINE):
+            if storage.remove(b, row["object_key"]):
+                objects += 1
+    try:
+        for obj in storage.client().list_objects(config.BUCKET_DERIVED, recursive=True):
+            storage.remove(config.BUCKET_DERIVED, obj.object_name)
+            objects += 1
+    except Exception:                                          # noqa: BLE001
+        pass
+    for tbl in ("doc_chunks", "doc_entities", "doc_technical",
+                "doc_classification", "doc_access", "chunk_vectors", "documents"):
+        try:
+            db.execute(f"DELETE FROM {tbl}")
+        except Exception:                                      # noqa: BLE001
+            pass
+    with ledger.tx() as con:
+        con.execute("DELETE FROM doc_exclusion")
+        ledger.append("corpus.reset", None,
+                      {"documents_removed": before, "objects_removed": objects,
+                       "note": "demo reset. Not an erasure: no certificate "
+                               "issued and the compliance register is untouched."},
+                      outcome="reset")
+    views.refresh_access()
+    return {"documents_removed": before, "objects_removed": objects,
+            "chain_intact": ledger.verify_chain()["intact"]}
+
+
 @app.post("/api/semantic/generate")
 def semantic_generate(derived_only: bool = Form(True)):
     """Run the semantic layer generation graph.

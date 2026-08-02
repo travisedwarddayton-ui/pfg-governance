@@ -521,6 +521,33 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 .cmore{margin-top:15px} .cmore summary{cursor:pointer;font-size:12.5px;color:var(--accent);font-weight:650}
 .cclients{margin-top:14px;padding-top:12px;border-top:1px solid var(--line-2);
   font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* ================================================================== PREVIEW
+   Mock-up surfaces. Badged, tinted and non interactive on purpose: a mock that
+   passes for working software is how a demo becomes a promise nobody made. */
+.pv{position:relative;border:1px dashed #C9BEF0;background:
+  repeating-linear-gradient(135deg,#FBFAFF,#FBFAFF 14px,#F6F3FE 14px,#F6F3FE 28px)}
+.pvb{display:inline-block;font-size:9px;letter-spacing:.16em;text-transform:uppercase;
+  font-weight:800;color:#fff;background:var(--accent);padding:3px 9px;border-radius:5px;
+  vertical-align:middle;margin-left:9px}
+.pvb.soon{background:#8A5A08}
+.pvnote{font-size:11.5px;color:var(--muted);font-style:italic;margin-top:9px;
+  padding-top:9px;border-top:1px dashed var(--line)}
+.gapref{font-size:10px;color:var(--accent);font-weight:750;letter-spacing:.06em}
+
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.kv div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kv .n{font-size:22px;font-weight:800;color:var(--accent);line-height:1}
+.kv .l{font-size:10.5px;color:var(--muted);margin-top:5px;text-transform:uppercase;
+  letter-spacing:.07em;font-weight:650}
+
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar.ok i{background:var(--ok)} .bar.warn i{background:var(--warn)} .bar.bad i{background:var(--bad)}
+.fresh{font-size:11px;font-weight:700}
+.fresh.ok{color:var(--ok)} .fresh.warn{color:var(--warn)} .fresh.bad{color:var(--bad)}
+.chip{display:inline-block;font-size:10px;font-weight:750;padding:2px 8px;border-radius:5px;
+  background:var(--panel-2);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.chip.doc{background:#E9EEFB;color:#2A4FA8} .chip.txn{background:#F1EAF8;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -655,6 +682,10 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
     <button data-tab="documents">Documents</button>
     <button data-tab="policies">Policies &amp; Rules</button>
     <button data-tab="integrations">Integrations</button>
+    <button data-tab="sources">Sources</button>
+    <button data-tab="semantic">Semantic</button>
+    <button data-tab="quality">Quality</button>
+    <button data-tab="access">Access</button>
     <button data-tab="audit">Audit</button>
   </nav>
   <div class="spacer"></div>
@@ -769,6 +800,161 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
   </div>
 </section>
 
+
+<!-- ================================================== SOURCES (gaps 1,2,3,12) -->
+<section id="sources">
+  <h2>Sources <span class="pvb">Preview</span></h2>
+  <p class="lede">Where the corpus comes from. Today every document arrives by hand;
+     this is what connected, scheduled ingestion would look like.
+     <span class="gapref">GAPS 1, 2, 3, 12</span></p>
+
+  <div class="card pv">
+    <h3>Coverage <span class="pvb soon">Not built</span></h3>
+    <div class="kv">
+      <div><div class="n">0</div><div class="l">connected</div></div>
+      <div><div class="n">32</div><div class="l">registered</div></div>
+      <div><div class="n">21</div><div class="l">documents, uploaded by hand</div></div>
+      <div><div class="n">0</div><div class="l">transactional rows</div></div>
+      <div><div class="n">never</div><div class="l">last scheduled sync</div></div>
+    </div>
+    <div class="pvnote">Two ingestion shapes, not one. Documents are chunked and
+      classified. Transactional rows carry a schema and a grain and need their own
+      pipeline, which does not exist. That distinction is why the top two ranked
+      initiatives are out of scope today.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Connected sources <span class="pvb">Preview</span></h3>
+    <table><thead><tr>
+      <th>System</th><th>Shape</th><th>Schedule</th><th>Last sync</th>
+      <th>Freshness</th><th>Volume</th><th>Status</th>
+    </tr></thead><tbody id="srcrows"></tbody></table>
+    <div class="pvnote">Freshness is measured against the declared expectation per
+      source, not against the moment you asked. Irritant 2 in the audits is J+10 to
+      J+15 indicator latency; a corpus that cannot report its own staleness
+      reproduces it.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Actions awaiting approval <span class="pvb soon">Not built</span></h3>
+    <table><thead><tr><th>Proposed action</th><th>Target</th><th>Requested by</th>
+      <th>Evidence</th><th></th></tr></thead><tbody id="actrows"></tbody></table>
+    <div class="pvnote">The MCP surface is read only by design. Any write back would
+      arrive here first, with the evidence that motivated it, and be approved by a
+      person before it reaches a system of record.</div>
+  </div>
+</section>
+
+<!-- ================================================ SEMANTIC (gaps 4, 11) -->
+<section id="semantic">
+  <h2>Semantic model <span class="pvb">Preview</span></h2>
+  <p class="lede">What the corpus means, declared once so every answer uses the same
+     definitions. <span class="gapref">GAPS 4, 11</span></p>
+
+  <div class="card">
+    <h3>Derived structure <span class="badge b-ready">live</span></h3>
+    <table><thead><tr><th>Table</th><th>Grain</th><th>Rows</th><th>Key</th></tr>
+      </thead><tbody id="semgrain"></tbody></table>
+    <div class="pvnote">This part runs. Grain, keys, relationships and fan out are
+      computed from the data, so they generalise to any schema without a model.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Entity taxonomy, awaiting review <span class="pvb soon">Not built</span></h3>
+    <p class="lede" style="margin:0 0 12px">Proposed from this client's own corpus.
+       Nothing is extracted against a label until a person confirms it.</p>
+    <div id="taxrows"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" disabled>Activate selected</button>
+      <button class="btn ghost" disabled>Re-propose</button>
+      <span class="cb">Coverage 74% against a 70% gate.</span>
+    </div>
+    <div class="pvnote">Universal types (person, organisation, location, date, money,
+      quantity) ship fixed because they are language level. Everything here is
+      business level, discovered per client, and never shipped.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Dimensions and metrics <span class="pvb soon">Not built</span></h3>
+    <table><thead><tr><th>Element</th><th>Type</th><th>Grain</th><th>Synonyms</th>
+      <th>Additive</th></tr></thead><tbody id="semelems"></tbody></table>
+    <div class="pvnote">Synonyms carry the client's own words in their own language,
+      so <code>day rate</code>, <code>TJM</code> and <code>taux journalier</code>
+      reach the same measure.</div>
+  </div>
+</section>
+
+<!-- ================================================ QUALITY (gaps 5, 6, 7) -->
+<section id="quality">
+  <h2>Metadata quality <span class="pvb">Preview</span></h2>
+  <p class="lede">The metadata is the product, so it needs a number.
+     <span class="gapref">GAPS 5, 6, 7</span></p>
+
+  <div class="card pv">
+    <h3>Agreement against reviewed ground truth <span class="pvb soon">Not built</span></h3>
+    <table><thead><tr><th>Field</th><th>Agreement</th><th></th><th>Sample</th>
+      <th>Reviewed</th></tr></thead><tbody id="qrows"></tbody></table>
+    <div class="pvnote">Without this, model size is an opinion and drift is invisible.
+      With it, "classification agrees with a reviewer 94% of the time" is a claim a
+      finance director can act on.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Extraction backend <span class="pvb soon">Not built</span></h3>
+    <table><thead><tr><th>Backend</th><th>person</th><th>money</th><th>date</th>
+      <th>Per chunk</th><th>Image cost</th></tr></thead><tbody id="nerrows"></tbody></table>
+    <div class="pvnote">The current extractor put 97% of entities in one label and
+      found no people, money or dates in a corpus containing a signed contract.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Semantic index and media <span class="pvb soon">Not built</span></h3>
+    <div class="kv">
+      <div><div class="n">off</div><div class="l">embeddings</div></div>
+      <div><div class="n">0</div><div class="l">vectors</div></div>
+      <div><div class="n">0</div><div class="l">keyframes captioned</div></div>
+      <div><div class="n">1</div><div class="l">transcripts</div></div>
+    </div>
+    <div class="pvnote">Keyframes are extracted and stored today but never analysed,
+      so video is transcript only. Embeddings are off, and semantic search silently
+      falls back to keyword.</div>
+  </div>
+</section>
+
+<!-- ================================================= ACCESS (gaps 8, 9, 10) -->
+<section id="access">
+  <h2>Access and partition <span class="pvb">Preview</span></h2>
+  <p class="lede">Who may act, and on which part of the group.
+     <span class="gapref">GAPS 8, 9, 10</span></p>
+
+  <div class="card pv">
+    <h3>Named users <span class="pvb soon">Not built</span></h3>
+    <table><thead><tr><th>Person</th><th>Role</th><th>Scope</th><th>Signs in with</th>
+      <th>Last seen</th></tr></thead><tbody id="userrows"></tbody></table>
+    <div class="pvnote">The console has no authentication today, so the record reads
+      <code>console (unauthenticated) from &lt;ip&gt;</code>. Honest, and not what
+      <b>contrôle d'accès nominatif</b> requires.</div>
+  </div>
+
+  <div class="card pv">
+    <h3>Partition, per rule <span class="pvb soon">Not built</span></h3>
+    <p class="lede" style="margin:0 0 12px">A rule scoped to one brand, which the
+       rule language cannot currently express.</p>
+    <div class="rule off">
+      <div class="top"><span class="nm">les_mills_stays_in_les_mills</span>
+        <span class="badge b-block">block</span>
+        <span class="badge b-mode-upload">deny_ingest</span>
+        <span class="chip">draft</span></div>
+      <div class="desc">Les Mills Italy material must not be reachable from any other
+        brand's questions.</div>
+      <div class="when">when {"brand_in":["Les Mills Italy"],"asked_from_not":["Les Mills Italy"]}</div>
+    </div>
+    <div class="pvnote">Every ledger entry already carries a <code>scope</code>. The
+      rule schema has no <code>brand_in</code>, so <b>cloisonnement</b> is recorded
+      but not enforceable. Five lines of schema.</div>
+  </div>
+</section>
+
 <!-- ------------------------------------------------------------------- AUDIT -->
 <section id="audit">
   <h2>Audit trail</h2>
@@ -861,6 +1047,120 @@ function revealTab(b){
   if(nav.scrollWidth > nav.clientWidth + 1)
     b.scrollIntoView({inline:'center', block:'nearest', behavior:'smooth'});
 }
+
+/* ------------------------------------------------------- mock-up renderers
+   Static, representative data. No fetches, no endpoints: these panels describe
+   what is NOT built, and a mock that quietly called a real API would be the one
+   thing worse than no mock at all. */
+const MOCK_SOURCES = [
+  ['SharePoint','doc','every 15 min','2 min ago','ok','4 812 docs','connected'],
+  ['OneDrive','doc','every 15 min','2 min ago','ok','1 306 docs','connected'],
+  ['Outlook','doc','hourly','41 min ago','ok','22 940 msgs','connected'],
+  ['Salesforce Sales Cloud','txn','every 30 min','28 min ago','ok','61 205 rows','connected'],
+  ['Sage 100c','txn','nightly','9 h ago','warn','18 442 rows','connected'],
+  ['Meta Ads','txn','hourly','3 h ago','warn','2 118 rows','degraded'],
+  ['Frame.io','doc','every 6 h','2 d ago','bad','388 assets','stale'],
+  ['Wrike','txn','hourly','never','bad','—','not connected'],
+];
+const MOCK_ACTIONS = [
+  ['Update 3 obsolete article descriptions','Salesforce','Claude (Commercial)','12 quotes referenced a renamed SKU'],
+  ['Flag duplicate supplier invoice','Sage 100c','Claude (Finance)','Same amount, same vendor, 4 days apart'],
+  ['Archive superseded campaign brief','SharePoint','Claude (Marketing)','Replaced by a newer brief on 14 July'],
+];
+const MOCK_TAXONOMY = [
+  ['club', 92, '“Planet Fitness Lyon Part-Dieu”, “club partenaire”', 9],
+  ['fitness programme', 88, '“BODYPUMP”, “Les Mills”, “programme certifiant”', 11],
+  ['job role', 81, '“Directeur”, “Mentor”, “responsable administratif et financier”', 7],
+  ['contract clause', 76, '“clause rouge”, “avenant”, “change request”', 4],
+  ['certification', 71, '“CQP”, “Qualiopi”, “titre professionnel”', 5],
+];
+const MOCK_ELEMS = [
+  ['directorate','dimension','one per document','direction, département, service','—'],
+  ['sensitivity','dimension','one per document','confidentialité, niveau','—'],
+  ['entity_type','dimension','many per document','type d’entité','—'],
+  ['document_count','metric','document','nombre de documents','yes'],
+  ['money_total','metric','mention','montant total, TJM cumulé','yes'],
+  ['entity_mentions','metric','mention','occurrences','yes'],
+];
+const MOCK_QUALITY = [
+  ['sensitivity', 94, 21, 'Elric Plumeau, 2 Aug'],
+  ['business_category', 88, 21, 'Elric Plumeau, 2 Aug'],
+  ['contains_personal_data', 97, 21, 'Simon Liotard, 2 Aug'],
+  ['language', 100, 21, 'auto'],
+  ['entity_type', 34, 21, 'Elric Plumeau, 2 Aug'],
+];
+const MOCK_NER = [
+  ['LLM, qwen3-30b (today)','0','0','0','~6 s','n/a'],
+  ['GLiNER multi, ONNX','142','38','61','0.10 s','—'],
+  ['GLiNER + pattern matchers','142','—','—','0.10 s','—'],
+];
+const MOCK_USERS = [
+  ['Elric Plumeau','Administrator','Group','Entra ID (SSO)','4 min ago'],
+  ['Simon Liotard','Finance','Group · Finance','Entra ID (SSO)','1 h ago'],
+  ['Vanessa','Owner','Group','Entra ID (SSO)','yesterday'],
+  ['Claude (claude.ai)','Assistant','Group','OAuth connector','2 min ago'],
+  ['Agent install','Assistant','Group','Bearer token, 90 d','—'],
+];
+
+function mockTables(){
+  const f = {ok:'ok',warn:'warn',bad:'bad'};
+  const S = document.getElementById('srcrows');
+  if(S) S.innerHTML = MOCK_SOURCES.map(r=>`<tr>
+     <td><b>${esc(r[0])}</b></td>
+     <td><span class="chip ${r[1]}">${r[1]==='doc'?'documents':'transactional'}</span></td>
+     <td class="muted">${esc(r[2])}</td><td class="muted">${esc(r[3])}</td>
+     <td><span class="fresh ${f[r[4]]}">${r[4]==='ok'?'within target':r[4]==='warn'?'behind':'stale'}</span></td>
+     <td class="muted">${esc(r[5])}</td>
+     <td><span class="badge b-${r[6]==='connected'?'ready':r[6]==='degraded'?'held':'denied'}">${esc(r[6])}</span></td></tr>`).join('');
+  const A = document.getElementById('actrows');
+  if(A) A.innerHTML = MOCK_ACTIONS.map(r=>`<tr><td><b>${esc(r[0])}</b></td>
+     <td>${esc(r[1])}</td><td class="muted">${esc(r[2])}</td>
+     <td class="muted" style="font-size:11.5px">${esc(r[3])}</td>
+     <td class="right"><button class="btn xs ghost" disabled>Approve</button></td></tr>`).join('');
+  const T = document.getElementById('taxrows');
+  if(T) T.innerHTML = MOCK_TAXONOMY.map(r=>`<div class="rule off">
+     <div class="top"><span class="nm">${esc(r[0])}</span>
+       <span class="chip">proposed</span>
+       <span class="muted" style="font-size:11.5px">${r[3]} documents</span>
+       <span class="switch"><span class="muted" style="font-size:11.5px">confidence ${r[1]}%</span>
+       <span class="bar ${r[1]>85?'ok':'warn'}" style="width:70px"><i style="width:${r[1]}%"></i></span>
+       <button class="btn sm ghost" disabled>Confirm</button></span></div>
+     <div class="when">evidence: ${esc(r[2])}</div></div>`).join('');
+  const E = document.getElementById('semelems');
+  if(E) E.innerHTML = MOCK_ELEMS.map(r=>`<tr><td><b>${esc(r[0])}</b></td>
+     <td><span class="chip">${esc(r[1])}</span></td><td class="muted">${esc(r[2])}</td>
+     <td class="muted" style="font-size:11.5px">${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('');
+  const Q = document.getElementById('qrows');
+  if(Q) Q.innerHTML = MOCK_QUALITY.map(r=>`<tr><td><b>${esc(r[0])}</b></td>
+     <td><b style="color:${r[1]>=85?'var(--ok)':r[1]>=60?'var(--warn)':'var(--bad)'}">${r[1]}%</b></td>
+     <td style="width:150px"><span class="bar ${r[1]>=85?'ok':r[1]>=60?'warn':'bad'}"><i style="width:${r[1]}%"></i></span></td>
+     <td class="muted">${r[2]} docs</td><td class="muted">${esc(r[3])}</td></tr>`).join('');
+  const N = document.getElementById('nerrows');
+  if(N) N.innerHTML = MOCK_NER.map((r,i)=>`<tr${i===0?' style="opacity:.6"':''}>
+     <td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td>
+     <td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="muted">${esc(r[5])}</td></tr>`).join('');
+  const U = document.getElementById('userrows');
+  if(U) U.innerHTML = MOCK_USERS.map(r=>`<tr><td><b>${esc(r[0])}</b></td>
+     <td><span class="chip">${esc(r[1])}</span></td><td class="muted">${esc(r[2])}</td>
+     <td class="muted">${esc(r[3])}</td><td class="muted">${esc(r[4])}</td></tr>`).join('');
+}
+
+async function loadSemGrain(){
+  const el = document.getElementById('semgrain');
+  if(!el) return;
+  try{
+    const r = await api('/api/semantic/generate', {method:'POST',
+      body:(()=>{const f=new FormData();f.append('derived_only','true');return f;})()});
+    el.innerHTML = Object.entries(r.grain||{}).map(([v,g])=>`<tr>
+      <td><b>${esc(v)}</b></td>
+      <td><span class="badge b-${g.side==='dimension'?'internal':'quarantined'}">${esc(g.side)} side</span></td>
+      <td class="muted">${g.rows}</td>
+      <td class="muted" style="font-size:11.5px">${esc((g.key_candidates||[]).join(', ')||'—')}</td></tr>`).join('');
+  }catch(e){
+    el.innerHTML = `<tr><td colspan="4" class="muted">could not load: ${esc(e.message||e)}</td></tr>`;
+  }
+}
+
 function showTab(name){
   const b = document.querySelector(`nav button[data-tab="${name}"]`);
   if(!b) return;
@@ -874,6 +1174,8 @@ function showTab(name){
   if(name==='integrations') loadInts();
   watchClaude(name==='integrations');
   if(name==='audit') loadAudit();
+  if(name==='semantic') loadSemGrain();
+  if(name==='sources'||name==='semantic'||name==='quality'||name==='access') mockTables();
 }
 function routeHash(){
   // #tour and #tour-N must work as a hash CHANGE too, not only on a cold load.
@@ -895,6 +1197,8 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if(b.dataset.tab==='integrations') loadInts();
   watchClaude(b.dataset.tab==='integrations');
   if(b.dataset.tab==='audit') loadAudit();
+  if(b.dataset.tab==='semantic') loadSemGrain();
+  if(b.dataset.tab==='sources'||b.dataset.tab==='semantic'||b.dataset.tab==='quality'||b.dataset.tab==='access') mockTables();
 });
 
 /* ---------------------------------------------------------------- upload */
@@ -1391,6 +1695,7 @@ NARROW.addEventListener('change', () => {
 });
 
 loadDocs(); loadStats();
+mockTables();
 if(location.hash.length>1) showTab(location.hash.slice(1));
 
 /* Boot. A deep link means the visitor already knows where they are going, so the
