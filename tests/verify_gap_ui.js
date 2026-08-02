@@ -13,13 +13,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   await send('Page.enable');await send('Runtime.enable');
   await send('Page.navigate',{url:'http://localhost:8123/#sources'}); await sleep(3500);
   // Visit each tab the way a person would, so its loader actually runs.
-  for(const tab of ['sources','semantic','quality','access']){
+  for(const tab of ['sources','claude','semantic','quality','access']){
     await ev(`showTab('${tab}')`); await sleep(2500);
   }
   await ev(`document.querySelectorAll('section').forEach(s=>s.classList.add('active'))`);
   await sleep(800);
   const GAPS = [
-    [1,'connectors',        `document.getElementById('srcrows').children.length >= 8`],
+    [1,'connectors',        `document.getElementById('srcrows').children.length >= 30`],
     [2,'transactional',     `document.getElementById('srcrows').textContent.includes('transactional')`],
     [3,'scheduled sync',    `document.getElementById('srcrows').textContent.includes('nightly')`],
     [4,'entity taxonomy',   `document.getElementById('taxrows').children.length >= 5`],
@@ -42,5 +42,10 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   console.log('  preview badges rendered :', await ev(`document.querySelectorAll('.pvb').length`));
   console.log('  live vs mock separated  :', await ev(`document.querySelector('#semantic .card .badge.b-ready')?.textContent`));
   console.log('  any real fetch from mocks:', await ev(`String(typeof mockTables==='function' && !/fetch|api\\(/.test(mockTables.toString()))`));
+  console.log('  nav tabs                :', await ev(`[...document.querySelectorAll('nav button')].map(b=>b.textContent).join(' | ')`));
+  console.log('  integrations tab gone   :', await ev(`!document.querySelector('[data-tab="integrations"]') && !document.getElementById('integrations')`));
+  console.log('  sources rows are LIVE   :', await ev(`document.getElementById('srcrows').children.length`));
+  console.log('  diagonal stripes        :', await ev(`[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules]}catch(e){return []}}).filter(r=>/repeating-linear-gradient/.test(r.cssText||'')).length`));
+  console.log('  Claude tab has connect  :', await ev(`!!document.querySelector('#claude button.big, #claude button')`));
   chrome.kill();process.exit(0);
 })().catch(e=>{console.error(e);chrome.kill();process.exit(1);});

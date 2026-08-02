@@ -524,8 +524,8 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 /* ================================================================== PREVIEW
    Mock-up surfaces. Badged, tinted and non interactive on purpose: a mock that
    passes for working software is how a demo becomes a promise nobody made. */
-.pv{position:relative;border:1px dashed #C9BEF0;background:
-  repeating-linear-gradient(135deg,#FBFAFF,#FBFAFF 14px,#F6F3FE 14px,#F6F3FE 28px)}
+.pv{position:relative;border:1px solid var(--line);border-left:3px solid #C9BEF0;
+  background:#FBFAFF}
 .pvb{display:inline-block;font-size:9px;letter-spacing:.16em;text-transform:uppercase;
   font-weight:800;color:#fff;background:var(--accent);padding:3px 9px;border-radius:5px;
   vertical-align:middle;margin-left:9px}
@@ -547,6 +547,8 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 .fresh.ok{color:var(--ok)} .fresh.warn{color:var(--warn)} .fresh.bad{color:var(--bad)}
 .chip{display:inline-block;font-size:10px;font-weight:750;padding:2px 8px;border-radius:5px;
   background:var(--panel-2);color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+th.pvcol,td.pvcol{background:#FAF9FE}
+th.pvcol{color:var(--accent)}
 .chip.doc{background:#E9EEFB;color:#2A4FA8} .chip.txn{background:#F1EAF8;color:var(--brand)}
 </style>
 </head>
@@ -681,8 +683,8 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
     <button class="active" data-tab="upload">Upload</button>
     <button data-tab="documents">Documents</button>
     <button data-tab="policies">Policies &amp; Rules</button>
-    <button data-tab="integrations">Integrations</button>
     <button data-tab="sources">Sources</button>
+    <button data-tab="claude">Claude</button>
     <button data-tab="semantic">Semantic</button>
     <button data-tab="quality">Quality</button>
     <button data-tab="access">Access</button>
@@ -777,29 +779,23 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
 </section>
 
 <!-- ------------------------------------------------------------ INTEGRATIONS -->
-<section id="integrations">
-  <h2>Integrations</h2>
-  <p class="lede">Every system PFG runs. Each one names the LangGraph extraction node that will
-     pull from it, so a connector ships by adding a node, never by editing the pipeline.
-     <b>Claude is the one that is live today</b>, and you can connect it yourself below.</p>
 
+
+
+<!-- ------------------------------------------------------------------ CLAUDE -->
+<section id="claude">
+  <h2>Claude</h2>
+  <p class="lede">Where the governed corpus is consumed. Claude is not a source:
+     nothing flows in from here, and everything that flows out is logged before it
+     is answered.</p>
   <!-- The live one gets its own panel. A "planned" toggle next to a working
        connection would understate the only integration that actually runs. -->
   <div class="card" id="claudecard">
-    <h3>Connect Claude</h3>
+    <h3>Connection</h3>
     <div id="claudepane"></div>
   </div>
 
-  <div class="card"><h3>Coverage</h3><div id="intstats" class="stat"></div></div>
-  <div class="card">
-    <h3>Systems</h3>
-    <table class="tbl"><thead><tr>
-      <th>System</th><th>Vendor</th><th>Category</th><th>Route</th><th>Auth</th>
-      <th>Extraction node</th><th>Status</th><th></th>
-    </tr></thead><tbody id="ints"></tbody></table>
-  </div>
 </section>
-
 
 <!-- ================================================== SOURCES (gaps 1,2,3,12) -->
 <section id="sources">
@@ -823,16 +819,19 @@ kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-
       initiatives are out of scope today.</div>
   </div>
 
-  <div class="card pv">
-    <h3>Connected sources <span class="pvb">Preview</span></h3>
+  <div class="card">
+    <h3>Every system, registry and runtime in one place</h3>
+    <p class="lede" style="margin:0 0 4px">The first five columns are live from the
+       registry. The last three describe scheduled ingestion, which is not built.</p>
     <table><thead><tr>
-      <th>System</th><th>Shape</th><th>Schedule</th><th>Last sync</th>
-      <th>Freshness</th><th>Volume</th><th>Status</th>
+      <th>System</th><th>Vendor</th><th>Route</th><th>Extraction node</th><th>Registry</th>
+      <th class="pvcol">Shape</th><th class="pvcol">Schedule</th><th class="pvcol">Freshness</th>
     </tr></thead><tbody id="srcrows"></tbody></table>
-    <div class="pvnote">Freshness is measured against the declared expectation per
-      source, not against the moment you asked. Irritant 2 in the audits is J+10 to
-      J+15 indicator latency; a corpus that cannot report its own staleness
-      reproduces it.</div>
+    <div class="pvnote">Two pages listed the same thirty two systems: one showed what
+      could connect, the other what was connected. They are columns of one table.
+      Freshness is measured against the declared expectation per source, not the
+      moment you asked, because irritant 2 in the audits is J+10 to J+15 indicator
+      latency and a corpus that cannot report its own staleness reproduces it.</div>
   </div>
 
   <div class="card pv">
@@ -1052,16 +1051,20 @@ function revealTab(b){
    Static, representative data. No fetches, no endpoints: these panels describe
    what is NOT built, and a mock that quietly called a real API would be the one
    thing worse than no mock at all. */
-const MOCK_SOURCES = [
-  ['SharePoint','doc','every 15 min','2 min ago','ok','4 812 docs','connected'],
-  ['OneDrive','doc','every 15 min','2 min ago','ok','1 306 docs','connected'],
-  ['Outlook','doc','hourly','41 min ago','ok','22 940 msgs','connected'],
-  ['Salesforce Sales Cloud','txn','every 30 min','28 min ago','ok','61 205 rows','connected'],
-  ['Sage 100c','txn','nightly','9 h ago','warn','18 442 rows','connected'],
-  ['Meta Ads','txn','hourly','3 h ago','warn','2 118 rows','degraded'],
-  ['Frame.io','doc','every 6 h','2 d ago','bad','388 assets','stale'],
-  ['Wrike','txn','hourly','never','bad','—','not connected'],
-];
+const MOCK_RUNTIME = {
+  'SharePoint':['doc','every 15 min','ok'], 'OneDrive':['doc','every 15 min','ok'],
+  'Outlook':['doc','hourly','ok'], 'Gmail':['doc','hourly','ok'],
+  'Teams':['doc','hourly','warn'], 'Notion':['doc','every 6 h','ok'],
+  'Salesforce Sales Cloud':['txn','every 30 min','ok'],
+  'Salesforce Marketing Cloud':['txn','hourly','warn'],
+  'Sage 100c':['txn','nightly','warn'], 'Zoho Books':['txn','nightly','warn'],
+  'Meta Ads':['txn','hourly','warn'], 'Google Ads':['txn','hourly','ok'],
+  'LinkedIn Ads':['txn','hourly','warn'], 'Google Analytics 4':['txn','hourly','ok'],
+  'Power BI':['txn','nightly','bad'], 'Frame.io':['doc','every 6 h','bad'],
+  'Wrike':['txn','hourly','bad'], 'YouTube':['doc','every 6 h','ok'],
+  'Vimeo OTT':['doc','every 6 h','bad'], 'Adobe Creative Cloud':['doc','every 6 h','warn'],
+  'Figma':['doc','every 6 h','warn'], 'WordPress sites':['doc','hourly','ok'],
+};
 const MOCK_ACTIONS = [
   ['Update 3 obsolete article descriptions','Salesforce','Claude (Commercial)','12 quotes referenced a renamed SKU'],
   ['Flag duplicate supplier invoice','Sage 100c','Claude (Finance)','Same amount, same vendor, 4 days apart'],
@@ -1104,14 +1107,6 @@ const MOCK_USERS = [
 
 function mockTables(){
   const f = {ok:'ok',warn:'warn',bad:'bad'};
-  const S = document.getElementById('srcrows');
-  if(S) S.innerHTML = MOCK_SOURCES.map(r=>`<tr>
-     <td><b>${esc(r[0])}</b></td>
-     <td><span class="chip ${r[1]}">${r[1]==='doc'?'documents':'transactional'}</span></td>
-     <td class="muted">${esc(r[2])}</td><td class="muted">${esc(r[3])}</td>
-     <td><span class="fresh ${f[r[4]]}">${r[4]==='ok'?'within target':r[4]==='warn'?'behind':'stale'}</span></td>
-     <td class="muted">${esc(r[5])}</td>
-     <td><span class="badge b-${r[6]==='connected'?'ready':r[6]==='degraded'?'held':'denied'}">${esc(r[6])}</span></td></tr>`).join('');
   const A = document.getElementById('actrows');
   if(A) A.innerHTML = MOCK_ACTIONS.map(r=>`<tr><td><b>${esc(r[0])}</b></td>
      <td>${esc(r[1])}</td><td class="muted">${esc(r[2])}</td>
@@ -1145,6 +1140,30 @@ function mockTables(){
      <td class="muted">${esc(r[3])}</td><td class="muted">${esc(r[4])}</td></tr>`).join('');
 }
 
+/* One table, live columns first. The preview columns are tinted so a reader can
+   see at a glance which half of this page is real. */
+async function loadSources(){
+  const el = document.getElementById('srcrows');
+  if(!el) return;
+  let rows = [];
+  try{ rows = (await api('/api/integrations')).integrations || []; }
+  catch(e){ el.innerHTML = '<tr><td colspan="8" class="muted">registry unavailable</td></tr>'; return; }
+  const F = {ok:['within target','ok'], warn:['behind','warn'], bad:['stale','bad']};
+  el.innerHTML = rows.map(r=>{
+    const rt = MOCK_RUNTIME[r.name] || ['doc','—','bad'];
+    const fr = F[rt[2]];
+    return `<tr${r.name==='Claude'?' data-claude':''}>
+      <td><b>${esc(r.name)}</b></td>
+      <td class="muted">${esc(r.vendor||'')}</td>
+      <td><span class="badge b-mode-${esc(r.extraction_mode)}">${esc(String(r.extraction_mode).replace('_',' '))}</span></td>
+      <td><code style="font-size:11px">${esc(r.graph_node||'—')}</code></td>
+      <td data-k="reg"><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
+      <td class="pvcol"><span class="chip ${rt[0]}">${rt[0]==='doc'?'documents':'transactional'}</span></td>
+      <td class="pvcol muted">${esc(rt[1])}</td>
+      <td class="pvcol"><span class="fresh ${fr[1]}">${fr[0]}</span></td></tr>`;
+  }).join('');
+}
+
 async function loadSemGrain(){
   const el = document.getElementById('semgrain');
   if(!el) return;
@@ -1171,10 +1190,11 @@ function showTab(name){
   if(location.hash.slice(1)!==name) history.replaceState(null,'','#'+name);
   if(name==='documents'){ loadDocs(); loadStats(); }
   if(name==='policies') loadRules();
-  if(name==='integrations') loadInts();
-  watchClaude(name==='integrations');
   if(name==='audit') loadAudit();
   if(name==='semantic') loadSemGrain();
+  if(name==='sources') loadSources();
+  if(name==='claude'){ loadClaude(); }
+  watchClaude(name==='claude');
   if(name==='sources'||name==='semantic'||name==='quality'||name==='access') mockTables();
 }
 function routeHash(){
@@ -1194,10 +1214,11 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   revealTab(b);
   if(b.dataset.tab==='documents'){ loadDocs(); loadStats(); }
   if(b.dataset.tab==='policies') loadRules();
-  if(b.dataset.tab==='integrations') loadInts();
-  watchClaude(b.dataset.tab==='integrations');
   if(b.dataset.tab==='audit') loadAudit();
   if(b.dataset.tab==='semantic') loadSemGrain();
+  if(b.dataset.tab==='sources') loadSources();
+  if(b.dataset.tab==='claude'){ loadClaude(); }
+  watchClaude(b.dataset.tab==='claude');
   if(b.dataset.tab==='sources'||b.dataset.tab==='semantic'||b.dataset.tab==='quality'||b.dataset.tab==='access') mockTables();
 });
 
@@ -1414,7 +1435,7 @@ async function loadClaude(){
   let c;
   try{ c = await api('/api/connect/claude'); }catch(e){ return; }
   claudeState = c;
-  if($('#ints').children.length) paintClaudeRow();
+  paintClaudeRow();
   const step = (n,t,b) => `<div class="cstep"><div class="cn">${n}</div>
       <div><div class="ct">${t}</div><div class="cb">${b}</div></div></div>`;
 
@@ -1606,7 +1627,10 @@ async function agentToken(){
 }
 
 function paintClaudeRow(){
-  const cell = document.querySelector('#ints tr[data-claude] td[data-k="intstatus"]');
+  // The Claude row lives in the merged Sources table now. It is a CONSUMER
+  // listed among sources, so its status is its connection, not its registry
+  // entry.
+  const cell = document.querySelector('#srcrows tr[data-claude] td[data-k="reg"]');
   if(!cell || !claudeState) return;
   cell.innerHTML = claudeState.connected
     ? '<span class="badge b-ready">connected</span>'
@@ -1646,7 +1670,7 @@ async function loadInts(){
       <td data-k="node"><code>${esc(r.graph_node||'—')}</code></td>
       <td data-k="intstatus"><span class="badge b-${r.status==='available'?'ready':r.status==='manual'?'held':'processing'}">${esc(r.status)}</span></td>
       <td data-k="action" class="right">${r.name==='Claude'
-        ? `<button class="btn sm" onclick="$('#claudecard').scrollIntoView({behavior:'smooth'})">Connect</button>`
+        ? `<button class="btn sm" onclick="showTab('claude')">Connect</button>`
         : `<button class="btn sm ${r.enabled?'danger':'ghost'}"
              onclick="toggleInt('${r.integration_id}',${r.enabled?'false':'true'})">${r.enabled?'Disable':'Enable'}</button>`}</td>
     </tr>`).join('');
