@@ -8,6 +8,7 @@ import secrets
 import shutil
 import time
 import tempfile
+import uuid
 import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import (config, db, embed, graph, integrations, ledger, llm, ner, oauth,
-               policy, semantic_graph, skill, storage, views)
+               policy, rederive, semantic_graph, skill, storage, views)
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -162,6 +163,56 @@ async def upload(file: UploadFile, brand: str = Form("Group")):
     POOL.submit(_run_job, job_id, file.filename,
                 file.content_type or "application/octet-stream", tmp_path, brand)
     return {"job_id": job_id, "filename": file.filename, "state": "queued"}
+
+
+@app.post("/api/corpus/rederive")
+def corpus_rederive(dry_run: bool = False,
+                    reason: str = "controlled vocabulary applied to existing corpus"):
+    """Re-run classification tagging and entity extraction over the stored chunks.
+
+    Runs in this process because DuckDB takes a single writer and the app holds
+    it. That is not a workaround: a maintenance job that needs the write lock is
+    a maintenance job that belongs inside the service, where it is audited on the
+    same journal as everything else.
+    """
+    job_id = f"rederive-{uuid.uuid4().hex[:8]}"
+    with _JOBS_LOCK:
+        _JOBS[job_id] = {"state": "queued", "kind": "rederive"}
+
+    def run():
+        try:
+            docs = rederive.documents()
+            done, changed, ents = 0, 0, 0
+            stale: list[str] = []
+            for d in docs:
+                r = rederive.rederive_one(d, dry_run)
+                done += 1
+                changed += 1 if r.get("category_changed") else 0
+                ents += r.get("entities", 0)
+                if r.get("stale"):
+                    stale.append(f"{d['filename']}: {r.get('error')}")
+                if not dry_run and not r.get("skipped"):
+                    db.audit("corpus.rederive", "maintenance", d["doc_id"],
+                             {"reason": reason, "entities": r.get("entities"),
+                              "windows": r.get("windows"),
+                              "category": r.get("new_category")})
+                with _JOBS_LOCK:
+                    _JOBS[job_id] = {"state": "running", "kind": "rederive",
+                                     "done": done, "total": len(docs),
+                                     "categories_changed": changed, "entities": ents}
+            with _JOBS_LOCK:
+                # A run that left any document stale is not "done".
+                _JOBS[job_id] = {"state": "partial" if stale else "done",
+                                 "kind": "rederive",
+                                 "documents": done, "categories_changed": changed,
+                                 "entities": ents, "dry_run": dry_run,
+                                 "stale": stale}
+        except Exception as exc:                          # noqa: BLE001
+            with _JOBS_LOCK:
+                _JOBS[job_id] = {"state": "error", "error": str(exc)[:500]}
+
+    POOL.submit(run)
+    return {"job_id": job_id, "state": "queued", "dry_run": dry_run}
 
 
 @app.get("/api/job/{job_id}")

@@ -28,7 +28,7 @@ from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import config, db, embed, extractors, ledger, llm, media, storage, views
+from . import config, db, embed, extractors, ledger, llm, media, storage, views, vocabulary
 
 
 def _utcnow() -> datetime:
@@ -296,21 +296,34 @@ def n_classify_metadata_only(state: IngestState) -> IngestState:
 
 # ----------------------------------------------------------------- node: entities
 def n_entities(state: IngestState) -> IngestState:
+    """Read the WHOLE document, in windows, not the first four chunks.
+
+    The previous version passed chunks[:MAX_CHUNKS_TO_CLASSIFY] and stopped. On
+    this corpus that is 45% of the text: fifteen of twenty one documents are
+    longer than four chunks, and the tail of a departmental audit is where its
+    recommendations and its named people live. An entity table built from
+    prefixes is not a thin index of the corpus, it is an index of its
+    introductions.
+
+    Classification keeps the prefix, deliberately. Judging sensitivity does not
+    improve with more of the same document, and the cost is per call.
+    """
     chunks = state.get("chunks") or []
     if not chunks or not llm.available():
         return {"entities": [], "log": ["entities skipped"]}
-    sample = "\n\n".join(chunks[:config.MAX_CHUNKS_TO_CLASSIFY])
-    try:
-        ents = llm.entities(sample, state["filename"])
-        counts: dict[tuple[str, str], int] = {}
-        for e in ents:
-            k = (e.get("type", "other"), (e.get("value") or "").strip()[:200])
-            if k[1]:
-                counts[k] = counts.get(k, 0) + 1
-        merged = [{"type": t, "value": v, "mentions": n} for (t, v), n in counts.items()]
-        return {"entities": merged, "log": [f"{len(merged)} entities"]}
-    except Exception as exc:                             # noqa: BLE001
-        return {"entities": [], "log": [f"entities failed: {exc}"[:200]]}
+
+    counts, st = vocabulary.extract_windowed(
+        chunks, state["filename"], llm.entities,
+        window=max(1, config.MAX_CHUNKS_TO_CLASSIFY),
+        max_windows=config.MAX_ENTITY_WINDOWS)
+    merged = [{"type": t, "value": v, "mentions": n} for (t, v), n in counts.items()]
+    note = (f"{len(merged)} entities from {st['ok']} window(s) over "
+            f"{len(chunks)} chunks")
+    if st["retried"]:
+        note += f", {st['retried']} window(s) split and retried"
+    if st["conflicts"]:
+        note += f", {st['conflicts']} value(s) typed inconsistently"
+    return {"entities": merged, "log": [note]}
 
 
 # ------------------------------------------------------------------ node: persist
@@ -333,15 +346,18 @@ def n_persist(state: IngestState) -> IngestState:
         [doc_id, cls.get("sensitivity", "confidential"),
          bool(cls.get("contains_personal_data", True)),
          ", ".join(cls.get("personal_data_types") or [])[:500],
-         cls.get("business_category", "unclassified")[:200],
+         vocabulary.canonical_category(cls.get("business_category"))[0],
          (cls.get("summary") or "")[:2000],
          cls.get("language", "und")[:20],
          cls.get("model", "unknown"), _utcnow()])
 
     db.execute("DELETE FROM doc_entities WHERE doc_id = ?", [doc_id])
     for e in state.get("entities") or []:
+        # Belt and braces. n_entities already canonicalised; doing it again here
+        # means no future caller can reach this table with a free text type.
+        etype, _ = vocabulary.canonical_entity_type(e["type"])
         db.execute("INSERT INTO doc_entities VALUES (?,?,?,?)",
-                   [doc_id, e["type"], e["value"], e.get("mentions", 1)])
+                   [doc_id, etype, e["value"], e.get("mentions", 1)])
 
     db.audit("document.classified", "pipeline", doc_id,
              {"sensitivity": cls.get("sensitivity"),

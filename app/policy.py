@@ -25,7 +25,7 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import config, db, extractors, llm
+from . import config, db, extractors, llm, vocabulary
 
 ACTIONS = ["deny_ingest", "hold_quarantine", "require_review",
            "deny_raw_text", "redact_entities", "allow"]
@@ -51,6 +51,8 @@ RULE_SCHEMA = {
                             "personal_data_types_any": {"type": "array", "items": {"type": "string"}},
                             "business_category_in": {"type": "array", "items": {"type": "string"}},
                             "modality_in": {"type": "array", "items": {"type": "string"}},
+                            "brand_in": {"type": "array",
+                                         "items": {"type": "string", "enum": config.BRANDS}},
                             "entity_types_any": {"type": "array", "items": {"type": "string"}},
                         },
                     },
@@ -82,9 +84,17 @@ Conditions available in `when` (omit any you do not need, all present ones must 
   personal_data_types_any  MUST be from this fixed list ONLY:
                            {", ".join(config.PERSONAL_DATA_TYPES)}
                            Use `health` for any PHI, medical or clinical data.
-  business_category_in     such as marketing, finance, training, legal, HR
+  business_category_in     MUST be from this fixed list ONLY:
+                           {", ".join(vocabulary.CATEGORIES)}
   modality_in              text, document, presentation, spreadsheet, image, video, audio, other
-  entity_types_any         person, organisation, location, date, product, money, club, programme
+  brand_in                 MUST be from this fixed list ONLY:
+                           {", ".join(config.BRANDS)}
+                           Use this when a policy applies to one brand or entity
+                           rather than to the group. Annexe 3 of the engagement
+                           requires cloisonnement, partition between entities,
+                           and this is the condition that expresses it.
+  entity_types_any         MUST be from this fixed list ONLY:
+                           {", ".join(vocabulary.ENTITY_TYPES)}
 
 Rules:
 - Produce the SMALLEST set of rules that expresses the policy. Do not invent policy.
@@ -182,13 +192,32 @@ def n_validate(state: PolicyState) -> PolicyState:
             dropped.append(f"{r.get('name', '?')}: unknown action {r.get('action')}")
             continue
         when = r.get("when") or {}
-        if not isinstance(when, dict) or not any(
-                when.get(k) not in (None, [], "") for k in
-                ("sensitivity_in", "contains_personal_data", "personal_data_types_any",
-                 "business_category_in", "modality_in", "entity_types_any")):
+        # KNOWN_CONDITIONS, not a second hardcoded list. This tuple was written
+        # out by hand and did not gain `brand_in` when the matcher did, so a
+        # partition rule compiled correctly and was then dropped here as having
+        # no enforceable condition. One list, one place, or they drift apart.
+        if not isinstance(when, dict):
             dropped.append(f"{r.get('name', '?')}: no enforceable condition")
             continue
-        when = r.get("when") or {}
+        # Checked BEFORE the emptiness test, because a typo produces both symptoms
+        # and only one of the two messages tells the administrator what to fix.
+        # "unknown condition sensitivty_in" names the problem; "no enforceable
+        # condition" sends them looking for a rule they already wrote.
+        alien = sorted(set(when) - KNOWN_CONDITIONS)
+        if alien:
+            dropped.append(f"{r.get('name','?')}: unknown condition(s) {', '.join(alien)}")
+            continue
+        if not any(when.get(k) not in (None, [], "") for k in KNOWN_CONDITIONS):
+            dropped.append(f"{r.get('name', '?')}: no enforceable condition")
+            continue
+        if when.get("brand_in"):
+            brands = [b for b in when["brand_in"]
+                      if str(b).strip().lower() in {x.lower() for x in config.BRANDS}]
+            if not brands:
+                dropped.append(f"{r.get('name','?')}: brand_in names no known brand")
+                continue
+            when["brand_in"] = brands
+            r["when"] = when
         if when.get("personal_data_types_any"):
             allowed = [t for t in when["personal_data_types_any"]
                        if t in config.PERSONAL_DATA_TYPES]
@@ -295,9 +324,32 @@ def active_rules() -> list[dict[str, Any]]:
     return rows
 
 
+# The conditions this matcher understands. Anything else is a rule the engine
+# cannot enforce, and it must not be treated as a rule that passes.
+KNOWN_CONDITIONS = {
+    "sensitivity_in", "contains_personal_data", "personal_data_types_any",
+    "business_category_in", "modality_in", "entity_types_any", "brand_in",
+}
+
+
 def _matches(when: dict[str, Any], facts: dict[str, Any]) -> bool:
     def norm(xs):
         return {str(x).strip().lower() for x in (xs or []) if str(x).strip()}
+
+    # A condition the matcher does not understand is not a match and not a miss.
+    #
+    # Found by falsifying the brand partition test against the previous code: the
+    # matcher checked the keys it knew and ignored the rest, so a rule carrying
+    # `brand_in` matched every document. The restriction was not merely absent,
+    # it read as satisfied. The same held for any typo.
+    #
+    # Resolving it either way is wrong and both ways are silent. Ignoring the
+    # condition makes a deny rule over-block and an allow rule over-permit.
+    # Treating it as a miss makes a deny rule under-block, which is worse.
+    # `unenforceable` is neither: evaluate() turns it into a hold with the rule
+    # named, so a person decides. See _unenforceable below.
+    if set(when) - KNOWN_CONDITIONS:
+        return "unenforceable"
 
     if when.get("sensitivity_in"):
         if str(facts.get("sensitivity", "")).lower() not in norm(when["sensitivity_in"]):
@@ -317,15 +369,47 @@ def _matches(when: dict[str, Any], facts: dict[str, Any]) -> bool:
     if when.get("modality_in"):
         if str(facts.get("modality", "")).lower() not in norm(when["modality_in"]):
             return False
+    # Partition. facts_for_doc has always returned the brand; there was simply no
+    # condition that could read it, so a rule could not be scoped to one entity.
+    if when.get("brand_in"):
+        if str(facts.get("brand", "")).lower() not in norm(when["brand_in"]):
+            return False
     if when.get("entity_types_any"):
         if not (norm(facts.get("entity_types")) & norm(when["entity_types_any"])):
             return False
     return True
 
 
+def unenforceable(when: dict[str, Any]) -> set[str]:
+    """The conditions in this rule that the engine cannot evaluate."""
+    return set(when) - KNOWN_CONDITIONS
+
+
 def evaluate(facts: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic. Returns the effective decision plus every rule that fired."""
-    fired = [r for r in active_rules() if _matches(r["when"], facts)]
+    """Deterministic. Returns the effective decision plus every rule that fired.
+
+    Three outcomes, not two. A rule either matches, misses, or cannot be
+    evaluated at all, and the third is resolved by a person rather than by a
+    default. Holding is the only honest response to "there is a rule here and I
+    do not know what it means".
+    """
+    rules = active_rules()
+    broken = [r for r in rules if unenforceable(r["when"])]
+    if broken:
+        names = ", ".join(sorted(r["name"] for r in broken))
+        conds = sorted({c for r in broken for c in unenforceable(r["when"])})
+        return {
+            "action": "hold_quarantine", "severity": "block",
+            "rule": broken[0]["name"], "policy": broken[0]["policy_name"],
+            "redact_entity_types": [],
+            "unenforceable": conds,
+            "reason": f"held because {len(broken)} active rule(s) use conditions this "
+                      f"engine cannot evaluate ({', '.join(conds)}): {names}. "
+                      f"Fix or deactivate the rule; nothing is decided by default.",
+            "fired": [{"rule": r["name"], "policy": r["policy_name"],
+                       "action": r["action"], "severity": r["severity"]} for r in broken],
+        }
+    fired = [r for r in rules if _matches(r["when"], facts) is True]
     if not fired:
         return {"action": "allow", "severity": "warn", "fired": [],
                 "redact_entity_types": []}

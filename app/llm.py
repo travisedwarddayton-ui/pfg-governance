@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 from openai import OpenAI
 
-from . import config
+from . import config, vocabulary
 
 _CLIENT: OpenAI | None = None
 
@@ -124,7 +124,8 @@ CLASSIFY_SCHEMA = {
         "personal_data_types": {"type": "array",
                                 "items": {"type": "string",
                                           "enum": config.PERSONAL_DATA_TYPES}},
-        "business_category": {"type": "string"},
+        "business_category": {"type": "string",
+                              "enum": list(vocabulary.CATEGORIES)},
         "language": {"type": "string"},
         "summary": {"type": "string"},
     },
@@ -141,8 +142,7 @@ ENTITY_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "type": {"type": "string",
-                             "enum": ["person", "organisation", "location", "date",
-                                      "product", "money", "club", "programme", "other"]},
+                             "enum": list(vocabulary.ENTITY_TYPES)},
                     "value": {"type": "string"},
                 },
                 "required": ["type", "value"],
@@ -162,8 +162,9 @@ CLASSIFY_SYSTEM = (
     "  confidential     commercially sensitive, contracts, pricing, strategy\n"
     "  personal         contains identifiable individuals under GDPR\n"
     "  special_category GDPR Article 9: health, biometric, union, religion, sexual life\n"
-    "business_category examples: marketing, finance, training, legal, supply chain, "
-    "commercial, HR, equipment, audiovisual.\n"
+    "business_category MUST be exactly one of these. Each is defined; pick the "
+    "definition that fits, and use `unclassified` rather than guessing:\n"
+    + vocabulary.category_prompt() + "\n"
     "personal_data_types MUST come from this fixed list only: "
     + ", ".join(config.PERSONAL_DATA_TYPES) + ".\n"
     "Use `health` for any medical condition, medication, allergy, injury or "
@@ -171,10 +172,18 @@ CLASSIFY_SYSTEM = (
     "Answer only with JSON matching the schema."
 )
 
+# Every type is defined. The previous version explained two of nine, and the
+# model used two of nine: 414 entities landed in `club` and `programme`, with
+# software under `programme` and companies under `club`. Constrained decoding
+# guarantees a value from the list, never the right one.
 ENTITY_SYSTEM = (
-    "Extract named entities from the document extract. Return at most 40 entities. "
-    "Use the club type for fitness clubs and gyms, programme for training or class "
-    "programmes such as Les Mills formats. Answer only with JSON matching the schema."
+    "Extract named entities from the document extract. Return at most 40 entities.\n"
+    "The type MUST be exactly one of these, and each is defined:\n"
+    + vocabulary.entity_prompt() + "\n"
+    "Read the boundaries carefully: a software vendor is an `organisation`, its "
+    "software is a `system`, and a `product` is only something this organisation "
+    "sells. Prefer a specific type over `other`.\n"
+    "Answer only with JSON matching the schema."
 )
 
 
@@ -189,7 +198,14 @@ def classify(text: str, filename: str) -> dict[str, Any]:
         if isinstance(types, list) else []
     # Safety net: a health category or a special category label implies health
     # data even if the model omitted the tag. Fail toward MORE protection.
-    cat = (out.get("business_category") or "").lower()
+    # Defence in depth. The schema constrains the value, but a schema is only
+    # enforced when the server honours json_schema; the coercion below holds even
+    # when it does not, and reports when it had to act.
+    canon, coerced = vocabulary.canonical_category(out.get("business_category"))
+    out["business_category_raw"] = out.get("business_category")
+    out["business_category"] = canon
+    out["category_coerced"] = coerced
+    cat = str(out.get("business_category_raw") or "").lower()
     if ("health" in cat or "medical" in cat
             or out.get("sensitivity") == "special_category") \
             and "health" not in out["personal_data_types"]:
@@ -198,8 +214,36 @@ def classify(text: str, filename: str) -> dict[str, Any]:
 
 
 def entities(text: str, filename: str) -> list[dict[str, str]]:
+    """Extract named entities from one window of a document.
+
+    max_tokens is raised well above the 1200 default. Forty entities of French
+    proper nouns serialise to roughly 1400 tokens, so the default truncated the
+    JSON mid object on dense documents. json_call then raised "model did not
+    return JSON", the window was counted as failed, and five of the largest
+    documents in the corpus silently produced nothing at all.
+
+    `text` and `name` are accepted as aliases for `value`. The third json_call
+    fallback is unconstrained json_object mode, and an unconstrained model names
+    the field whatever it likes. Dropping every entity because the key was spelled
+    differently is the same class of brittleness the vocabulary work removed
+    everywhere else: normalise at the boundary rather than discard.
+    """
     user = f"Filename: {filename}\n\nExtract:\n{text}"
     out = json_call(ENTITY_SYSTEM, user, ENTITY_SCHEMA,
-                    model=config.LLM_MODEL_CLASSIFY)
-    got = out.get("entities") or []
-    return [e for e in got if isinstance(e, dict) and e.get("value")]
+                    max_tokens=3000, model=config.LLM_MODEL_CLASSIFY)
+    got = out.get("entities") or out.get("results") or []
+    # Some responses come back GROUPED by type, {"organisation": [...], ...},
+    # rather than as a list of records. Seen from the unconstrained json_object
+    # fallback, which is free to invent the shape as well as the field names.
+    if not got and out and all(isinstance(v, list) for v in out.values()):
+        got = [{"type": k, "value": v}
+               for k, vs in out.items() for v in vs if isinstance(v, str)]
+    normalised = []
+    for e in got:
+        if not isinstance(e, dict):
+            continue
+        value = e.get("value") or e.get("text") or e.get("name") or e.get("entity")
+        etype = e.get("type") or e.get("entity_type") or e.get("label") or "other"
+        if value:
+            normalised.append({"value": str(value), "type": str(etype)})
+    return normalised

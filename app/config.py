@@ -44,6 +44,12 @@ LLM_ENABLED = os.getenv("LLM_ENABLED", "1") == "1"
 CHUNK_CHARS = int(os.getenv("CHUNK_CHARS", "6000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "400"))
 MAX_CHUNKS_TO_CLASSIFY = int(os.getenv("MAX_CHUNKS_TO_CLASSIFY", "4"))
+# Entity extraction reads the WHOLE document in windows of MAX_CHUNKS_TO_CLASSIFY,
+# not just the first one. This caps the work: at 4 chunks per window, 12 windows
+# is a 48 chunk document, longer than anything in the corpus. Classification is
+# deliberately NOT windowed: judging sensitivity does not improve with more of
+# the same document, and the cost is per call.
+MAX_ENTITY_WINDOWS = int(os.getenv("MAX_ENTITY_WINDOWS", "12"))
 
 # --------------------------------------------------------------------- service
 APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
