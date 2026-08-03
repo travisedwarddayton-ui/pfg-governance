@@ -58,13 +58,13 @@ the database.
 | [REQ-03](requirements/REQ-03.md) | Let an administrator withhold any single document | [PAIN-05](pains/PAIN-05.md), [PAIN-11](pains/PAIN-11.md) | In scope, built. |
 | [REQ-04](requirements/REQ-04.md) | Log every read to a tamper evident journal | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, built. |
 | [REQ-05](requirements/REQ-05.md) | Record who, not only what | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, partly built. |
-| [REQ-06](requirements/REQ-06.md) | Partition by entity and brand | [PAIN-05](pains/PAIN-05.md) | In scope, not built. |
+| [REQ-06](requirements/REQ-06.md) | Partition by entity and brand | [PAIN-05](pains/PAIN-05.md) | In scope, BUILT. |
 | [REQ-07](requirements/REQ-07.md) | Erase on request, and prove it | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, built. |
 | [REQ-08](requirements/REQ-08.md) | Answer the breach question in minutes | [PAIN-05](pains/PAIN-05.md) | In scope, built. |
 | [REQ-09](requirements/REQ-09.md) | Host in Europe and remain portable | [PAIN-05](pains/PAIN-05.md) | In scope, partly built. |
 | [REQ-10](requirements/REQ-10.md) | Publish a catalogue that says what the data means | [PAIN-03](pains/PAIN-03.md), [PAIN-04](pains/PAIN-04.md) | In scope, built. |
 | [REQ-11](requirements/REQ-11.md) | Map business vocabulary to storage | [PAIN-03](pains/PAIN-03.md), [PAIN-04](pains/PAIN-04.md), [PAIN-06](pains/PAIN-06.md) | In scope, partly built. |
-| [REQ-12](requirements/REQ-12.md) | Keep the metadata taxonomy controlled | [PAIN-03](pains/PAIN-03.md), [PAIN-06](pains/PAIN-06.md) | In scope, not built. |
+| [REQ-12](requirements/REQ-12.md) | Keep the metadata taxonomy controlled | [PAIN-03](pains/PAIN-03.md), [PAIN-06](pains/PAIN-06.md) | In scope, BUILT. |
 | [REQ-13](requirements/REQ-13.md) | Make every answer cite its source | [PAIN-04](pains/PAIN-04.md), [PAIN-10](pains/PAIN-10.md), [PAIN-11](pains/PAIN-11.md), [PAIN-15](pains/PAIN-15.md) | In scope, built. |
 | [REQ-14](requirements/REQ-14.md) | Say what was withheld | [PAIN-05](pains/PAIN-05.md), [PAIN-04](pains/PAIN-04.md) | In scope, built. |
 | [REQ-15](requirements/REQ-15.md) | Ingest transactional rows, not only documents | [PAIN-01](pains/PAIN-01.md), [PAIN-02](pains/PAIN-02.md), [PAIN-12](pains/PAIN-12.md) | In scope, not built. |

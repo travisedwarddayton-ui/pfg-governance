@@ -31,7 +31,12 @@ case.
 
 ## Status
 
-In scope, not built. The live corpus holds both information_technology and IT.
+In scope, BUILT. app/vocabulary.py holds every vocabulary as a universal core plus a
+tenant extension supplied as data. The live corpus went from nine category values
+including two spellings of one, to eight canonical values, and from two entity types to
+twelve. Two labels were renamed rather than argued with: `programme` collided with the
+word program and drew software into itself, `club` collided with the generic sense of an
+organisation.
 
 ## Pains this answers
 

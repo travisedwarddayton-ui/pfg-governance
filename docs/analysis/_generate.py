@@ -533,7 +533,12 @@ req("REQ-06", "Partition by entity and brand",
       "Sage 100C (compta, gestion co., Acs) – Multi sociétés",
       "The finance system is explicitly multi company, which is what makes partition necessary.")],
     "Set a brand restriction, then read as another brand and assert refusal.",
-    "In scope, not built. The rule schema has no brand condition today.")
+    "In scope, BUILT. `brand_in` is a condition in the rule schema, is offered to "
+    "the policy compiler, and gates in the matcher. Closing it exposed a fail open "
+    "that mattered more than the gap: the matcher used to ignore conditions it did "
+    "not recognise, so a rule carrying `brand_in` matched every document, and so did "
+    "any typo. An unenforceable rule now holds the document and names itself. "
+    "See tests/test_vocabulary_and_partition.py.")
 
 req("REQ-07", "Erase on request, and prove it",
     "A document can be destroyed on request, and the destruction produces a "
@@ -627,7 +632,12 @@ req("REQ-12", "Keep the metadata taxonomy controlled",
       "Finance states the purpose of a controlled vocabulary directly.")],
     "Group documents by business category and assert no two values differ only by "
     "spelling or case.",
-    "In scope, not built. The live corpus holds both information_technology and IT.")
+    "In scope, BUILT. app/vocabulary.py holds every vocabulary as a universal core "
+    "plus a tenant extension supplied as data. The live corpus went from nine "
+    "category values including two spellings of one, to eight canonical values, and "
+    "from two entity types to twelve. Two labels were renamed rather than argued "
+    "with: `programme` collided with the word program and drew software into itself, "
+    "`club` collided with the generic sense of an organisation.")
 
 req("REQ-13", "Make every answer cite its source",
     "An answer names the documents it rests on, and the reader can open them.",
@@ -1054,19 +1064,22 @@ These are facts about the data, found while reading it. They matter because they
 bound what any assistant can honestly answer, and because two of them are
 instances of the very pains the corpus describes.
 
-**The entity layer is miscalibrated.** 414 entities were extracted under exactly
-two type labels, `programme` and `club`. The catalogue advertises person,
-organisation, club, programme, money and date. Worse, the values filed under
-`programme` are mostly software: Microsoft Teams, Power Automate, Salesforce,
-Sage. So the type is wrong as well as incomplete. This is [REQ-12](requirements/REQ-12.md)
-failing on our own data, and it is why [REQ-11](requirements/REQ-11.md) cannot
-complete.
+**The entity layer was miscalibrated. NOW FIXED.** 414 entities were extracted
+under exactly two labels, `programme` and `club`, with software filed under
+`programme` and companies under `club`. Two causes, neither of them the one the
+gap list assumed: only two of nine labels were ever defined to the model, and
+extraction read the first four chunks, which on this corpus is 45% of the text.
+Both are closed. The corpus now holds 3,975 entities across twelve types, with
+person, organisation, money, role and date populated for the first time.
+Cross window type conflicts sit at 3.4% of distinct values, down from 6.0%
+before values were reconciled to one type each.
 
-**The business category vocabulary is inconsistent.** The corpus holds both
-`information_technology` and `IT` as categories of the same kind of document.
-Any count grouped by category is therefore wrong. Again [REQ-12](requirements/REQ-12.md),
-and the exact defect the equipment audit describes in PFG's product reference at
-[PAIN-06](pains/PAIN-06.md).
+**The business category vocabulary was inconsistent. NOW FIXED.** The corpus
+held both `information_technology` and `IT` for the same kind of document, so any
+count grouped by category was wrong. Eight canonical values now, all inside the
+declared vocabulary. This was the same defect the equipment audit describes in
+PFG's own product reference at [PAIN-06](pains/PAIN-06.md), which is worth
+admitting before we describe theirs.
 
 **One document is empty.** `PROCESSUS SUPPLY CHAIN.pptx` yields nine characters
 of extractable text from one slide. Supply chain is a named roadmap project and

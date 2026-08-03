@@ -53,19 +53,22 @@ These are facts about the data, found while reading it. They matter because they
 bound what any assistant can honestly answer, and because two of them are
 instances of the very pains the corpus describes.
 
-**The entity layer is miscalibrated.** 414 entities were extracted under exactly
-two type labels, `programme` and `club`. The catalogue advertises person,
-organisation, club, programme, money and date. Worse, the values filed under
-`programme` are mostly software: Microsoft Teams, Power Automate, Salesforce,
-Sage. So the type is wrong as well as incomplete. This is [REQ-12](requirements/REQ-12.md)
-failing on our own data, and it is why [REQ-11](requirements/REQ-11.md) cannot
-complete.
+**The entity layer was miscalibrated. NOW FIXED.** 414 entities were extracted
+under exactly two labels, `programme` and `club`, with software filed under
+`programme` and companies under `club`. Two causes, neither of them the one the
+gap list assumed: only two of nine labels were ever defined to the model, and
+extraction read the first four chunks, which on this corpus is 45% of the text.
+Both are closed. The corpus now holds 3,975 entities across twelve types, with
+person, organisation, money, role and date populated for the first time.
+Cross window type conflicts sit at 3.4% of distinct values, down from 6.0%
+before values were reconciled to one type each.
 
-**The business category vocabulary is inconsistent.** The corpus holds both
-`information_technology` and `IT` as categories of the same kind of document.
-Any count grouped by category is therefore wrong. Again [REQ-12](requirements/REQ-12.md),
-and the exact defect the equipment audit describes in PFG's product reference at
-[PAIN-06](pains/PAIN-06.md).
+**The business category vocabulary was inconsistent. NOW FIXED.** The corpus
+held both `information_technology` and `IT` for the same kind of document, so any
+count grouped by category was wrong. Eight canonical values now, all inside the
+declared vocabulary. This was the same defect the equipment audit describes in
+PFG's own product reference at [PAIN-06](pains/PAIN-06.md), which is worth
+admitting before we describe theirs.
 
 **One document is empty.** `PROCESSUS SUPPLY CHAIN.pptx` yields nine characters
 of extractable text from one slide. Supply chain is a named roadmap project and

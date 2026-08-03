@@ -30,7 +30,11 @@ Set a brand restriction, then read as another brand and assert refusal.
 
 ## Status
 
-In scope, not built. The rule schema has no brand condition today.
+In scope, BUILT. `brand_in` is a condition in the rule schema, is offered to the policy
+compiler, and gates in the matcher. Closing it exposed a fail open that mattered more
+than the gap: the matcher used to ignore conditions it did not recognise, so a rule
+carrying `brand_in` matched every document, and so did any typo. An unenforceable rule
+now holds the document and names itself. See tests/test_vocabulary_and_partition.py.
 
 ## Pains this answers
 
