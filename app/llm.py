@@ -182,7 +182,9 @@ ENTITY_SYSTEM = (
     + vocabulary.entity_prompt() + "\n"
     "Read the boundaries carefully: a software vendor is an `organisation`, its "
     "software is a `system`, and a `product` is only something this organisation "
-    "sells. Prefer a specific type over `other`.\n"
+    "sells. An abstract idea is a `concept`, a named measure is a `metric`, and "
+    "the value of that measure is `money` or a number. Prefer a specific type "
+    "over `other`, which should be rare.\n"
     "Answer only with JSON matching the schema."
 )
 

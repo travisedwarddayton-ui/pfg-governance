@@ -32,7 +32,7 @@ import time
 from typing import Any
 from urllib.parse import urlencode
 
-from . import db
+from . import db, ledger
 
 RESOURCE_PATH = "/mcp"
 SCOPE = "pfg:read"
@@ -283,7 +283,7 @@ def issue_agent_token(label: str, resource: str, ttl_days: int = 90) -> dict[str
     expires = int(time.time()) + ttl_days * 86400
     db.execute("INSERT INTO oauth_tokens VALUES (?,?,?,?,?,?,?)",
                [at, "access", cid, resource, SCOPE, expires, False])
-    db.audit("oauth.agent_token_issued", "admin", None,
+    db.audit("oauth.agent_token_issued", ledger.CURRENT_ACTOR.get().id, None,
              {"client_id": cid, "label": label, "resource": resource,
               "ttl_days": ttl_days, "refresh_token": False},
              outcome="issued")

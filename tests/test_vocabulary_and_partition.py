@@ -105,6 +105,42 @@ ck("but historical values still resolve to their replacements",
 ck("software does not land in the class label",
    vocabulary.canonical_entity_type("software")[0] == "system")
 
+print("\n--- the escape hatch had a cause, not a culprit ---")
+# `other` held 32.3% of a 3,975 row corpus. Reading it showed the model was using
+# the escape hatch CORRECTLY for things the vocabulary could not name: ROI, RGPD,
+# SLA, gouvernance, traçabilité, rapprochement bancaire, latence des indicateurs.
+# A consulting corpus is mostly abstract nouns, and those are the business
+# vocabulary a semantic layer exists to map.
+ck("concept and metric exist", {"concept", "metric"} <= set(vocabulary.ENTITY_TYPES))
+ck("both are universal, not tenant specific",
+   {"concept", "metric"} <= set(vocabulary.UNIVERSAL_ENTITY_TYPES))
+ck("both are defined to the model",
+   "concept" in llm.ENTITY_SYSTEM and "metric" in llm.ENTITY_SYSTEM)
+ck("a KPI resolves to metric", vocabulary.canonical_entity_type("kpi")[0] == "metric")
+ck("a topic resolves to concept", vocabulary.canonical_entity_type("topic")[0] == "concept")
+# The boundary that matters: a measure's NAME is a metric, its VALUE is money.
+ck("money and metric stay distinct",
+   vocabulary.canonical_entity_type("amount")[0] == "money"
+   and vocabulary.canonical_entity_type("indicator")[0] == "metric")
+ck("other is ranked last, so it never wins a tie",
+   vocabulary.TYPE_PRIORITY[-1] == "other")
+ck("concept and metric outrank other but not the concrete types",
+   vocabulary.TYPE_PRIORITY.index("person") < vocabulary.TYPE_PRIORITY.index("concept")
+   < vocabulary.TYPE_PRIORITY.index("other"))
+
+print("\n--- opaque identifiers are not entities ---")
+ck("a GUID is junk", vocabulary.is_junk_value("0EF938A0-0123-8291-8106-E5CA14E1FEF1"))
+ck("a long hex string is junk", vocabulary.is_junk_value("a" * 30) is False
+   or vocabulary.is_junk_value("0123456789abcdef0123456789abcdef"))
+ck("a bare number is junk", vocabulary.is_junk_value("42") and vocabulary.is_junk_value("15,5%"))
+ck("a single character is junk", vocabulary.is_junk_value("a"))
+# The filter must not eat real short terms. ROI and SLA are the whole point.
+ck("short acronyms survive",
+   not any(vocabulary.is_junk_value(x) for x in ("ROI", "SLA", "RGPD", "P&L", "SEO")))
+ck("French terms with digits survive",
+   not vocabulary.is_junk_value("12 directions")
+   and not vocabulary.is_junk_value("360 degrés"))
+
 print("\n--- one value, one type, across windows ---")
 # Nothing reconciled across windows, so Power BI was a system in one and a
 # class_format in the next and BOTH rows survived. 6% of distinct values carried

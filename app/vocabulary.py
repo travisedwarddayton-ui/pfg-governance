@@ -112,7 +112,22 @@ UNIVERSAL_ENTITY_TYPES: dict[str, str] = {
     "role": "A named job title, function or responsibility.",
     "document": "A named contract, policy, standard, report or regulation, for "
                 "example a certification scheme or a named annex.",
-    "other": "A named thing that fits none of the above. Use sparingly.",
+    # Added after measuring: `other` held 32% of a 3,975 row corpus, and reading
+    # it showed the escape hatch was not being abused, it was being used
+    # correctly for things the vocabulary had no name for. ROI, RGPD, SLA,
+    # gouvernance, traçabilité, rapprochement bancaire, latence des indicateurs.
+    # A consulting corpus is mostly abstract nouns, and they are the business
+    # vocabulary a semantic layer is supposed to map, not noise to bury.
+    # Both generalise: every organisation has concepts and measures.
+    "concept": "A named business idea, practice, discipline or topic, for example "
+               "governance, traceability, reconciliation, or a named regulation "
+               "such as GDPR. Not a thing you can point at. If it is measured, "
+               "use `metric` instead.",
+    "metric": "A named measure, indicator or ratio, for example processing time, "
+              "churn rate, return on investment or a named KPI. The NAME of the "
+              "measure, not its value: an amount of money is `money`.",
+    "other": "A named thing that fits none of the above. Use sparingly, and never "
+             "for a concept or a measure now that those have their own types.",
 }
 
 # `programme` and `club` were the first names for these two and both were wrong,
@@ -152,7 +167,24 @@ ENTITY_SYNONYMS: dict[str, str] = {
     "programme": "class_format", "program": "class_format", "course": "class_format",
     "class": "class_format", "format": "class_format",
     "time": "date", "period": "date", "deadline": "date",
+    "topic": "concept", "practice": "concept", "discipline": "concept",
+    "idea": "concept", "term": "concept", "regulation_concept": "concept",
+    "kpi": "metric", "indicator": "metric", "measure": "metric",
+    "ratio": "metric", "rate": "metric", "score": "metric",
 }
+
+
+# Opaque machine identifiers are not entities in any sense a reader cares about.
+# A Docusign envelope GUID was sitting in the corpus as a top `other` value.
+_JUNK = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{8,}$|^[0-9A-Fa-f]{24,}$|^[\d\s.,%-]+$")
+
+
+def is_junk_value(value: str) -> bool:
+    """True for values that carry no meaning on their own: GUIDs, long hex,
+    bare numbers. Filtered at the extraction boundary rather than left to
+    clutter the type that means "we could not tell"."""
+    v = str(value or "").strip()
+    return not v or len(v) < 2 or bool(_JUNK.match(v))
 
 
 def _norm(value: str) -> str:
@@ -197,7 +229,8 @@ def canonical_entity_type(value: str) -> tuple[str, bool]:
 # Specific beats generic when windows disagree. `other` is always the loser: a
 # window that could not decide should not outvote one that could.
 TYPE_PRIORITY = ["person", "organisation", "system", "class_format", "club_site",
-                 "product", "document", "role", "money", "date", "location", "other"]
+                 "product", "document", "role", "money", "date", "location",
+                 "metric", "concept", "other"]
 
 
 def reconcile_types(counts: dict[tuple[str, str], int]) -> tuple[dict[tuple[str, str], int], int]:
@@ -260,7 +293,7 @@ def extract_windowed(chunks, filename, extractor, window, max_windows):
             for e in extractor("\n\n".join(w), filename):
                 etype, _ = canonical_entity_type(e.get("type", "other"))
                 value = (e.get("value") or "").strip()[:200]
-                if value:
+                if value and not is_junk_value(value):
                     counts[(etype, value)] = counts.get((etype, value), 0) + 1
             ok += 1
         except Exception:                                 # noqa: BLE001

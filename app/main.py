@@ -21,8 +21,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import (config, db, embed, graph, integrations, ledger, llm, ner, oauth,
-               policy, rederive, semantic_graph, skill, storage, views)
+from . import (config, console_auth, db, embed, graph, integrations, ledger,
+               llm, ner, oauth,
+               policy, rederive, semantic_graph, skill, storage, views,
+               vocabulary)
 from .mcp_server import mcp
 
 HERE = os.path.dirname(__file__)
@@ -55,6 +57,12 @@ async def lifespan(_app: FastAPI):
     embed.ensure_schema()
     integrations.ensure_schema()
     oauth.ensure_schema()
+    if console_auth.BOOTSTRAP_PASSWORD:
+        print('=' * 62, flush=True)
+        print(f'  CONSOLE OPERATOR (generated): admin / '
+              f'{console_auth.BOOTSTRAP_PASSWORD}', flush=True)
+        print('  Set CONSOLE_OPERATORS="name:<sha256>,..." to pin real people.', flush=True)
+        print('=' * 62, flush=True)
     if oauth.PASSPHRASE_GENERATED:
         print('=' * 62, flush=True)
         print(f'  OAUTH PASSPHRASE (generated): {oauth.PASSPHRASE}', flush=True)
@@ -80,6 +88,55 @@ app.add_middleware(
     max_age=86400,
 )
 
+# Every route that CHANGES governance state. Reads are deliberately absent: the
+# requirement is about who may act, not who may look, and a console nobody can
+# read is a console nobody checks.
+GUARDED_PREFIXES = (
+    "/api/policy", "/api/rule", "/api/corpus/reset", "/api/corpus/rederive",
+    "/api/integration",
+)
+# NOT guarded, despite being a POST: /api/semantic/generate is schema
+# introspection. semantic_graph.py contains no write of any kind, the endpoint's
+# only side effect is its own audit row, and the Semantic tab calls it to render.
+# Guarding it broke that tab for every anonymous reader, which verify_gap_ui.js
+# caught as gap 11. The requirement is about changing a policy or withholding a
+# document, and reading the shape of your own schema is neither. A POST is not
+# automatically a mutation; what it touches decides that.
+GUARDED_SUFFIXES = ("/exclude", "/erase")
+
+
+def _is_guarded(path: str, method: str) -> bool:
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    return path.startswith(GUARDED_PREFIXES) or path.endswith(GUARDED_SUFFIXES)
+
+
+@app.middleware("http")
+async def _require_operator(request: Request, call_next):
+    """Refuse a mutation from someone who has not said who they are.
+
+    Fails CLOSED: with no operator configured nothing can be changed, because an
+    empty operator list means nobody is authorised yet, not that the door is off
+    its hinges. The refusal is logged with the path, so an attempt to change
+    policy anonymously leaves a trace even though it changed nothing.
+    """
+    if console_auth.ENABLED and _is_guarded(request.url.path, request.method):
+        if not console_auth.operator_for(request):
+            ledger.append("console.refused", detail=f"{request.method} {request.url.path}",
+                          outcome="refused")
+            return JSONResponse(
+                {"error": "authentication required",
+                 "detail": "Changing governance state requires a named operator. "
+                           "POST /api/login with {name, password}.",
+                 "path": request.url.path}, status_code=401)
+    return await call_next(request)
+
+
+# REGISTERED LAST ON PURPOSE. Starlette wraps middleware LIFO, so the last one
+# added is the outermost and runs first. When this sat above _require_operator
+# the guard ran before any actor was established, and every refused mutation was
+# journalled against "system": the one record whose entire purpose is to say WHO
+# tried, saying nobody in particular. Order is behaviour here, not style.
 @app.middleware("http")
 async def _actor_context(request: Request, call_next):
     """Establish who is acting, for every console request.
@@ -94,11 +151,19 @@ async def _actor_context(request: Request, call_next):
     login is outstanding.
     """
     host = request.client.host if request.client else "unknown"
-    actor = ledger.Actor(
-        kind="user", id="console",
-        label=f"console (unauthenticated) from {host}",
-        session_id=request.headers.get("x-session-id"),
-        scope=request.query_params.get("brand") or "Group")
+    operator = console_auth.operator_for(request)
+    if operator:
+        actor = ledger.Actor(kind="user", id=operator,
+                             label=f"{operator} (console) from {host}",
+                             session_id=request.headers.get("x-session-id"),
+                             scope=request.query_params.get("brand") or "Group")
+    else:
+        # Still honest about the gap rather than inventing a confident "admin".
+        # Reads are allowed while anonymous; mutations are not, see _require_operator.
+        actor = ledger.Actor(kind="user", id="anonymous",
+                             label=f"anonymous (console) from {host}",
+                             session_id=request.headers.get("x-session-id"),
+                             scope=request.query_params.get("brand") or "Group")
     with ledger.acting_as(actor):
         return await call_next(request)
 
@@ -123,6 +188,45 @@ def index(request: Request):
         "llm_ok": llm.available(),
         "model": config.LLM_MODEL,
     })
+
+
+@app.post("/api/login")
+async def login(request: Request):
+    body = await request.json()
+    name = str(body.get("name", "")).strip()
+    if not console_auth.check(name, str(body.get("password", ""))):
+        ledger.append("console.login", detail=f"failed for {name or '(blank)'}",
+                      outcome="refused")
+        raise HTTPException(401, "unknown operator or wrong password")
+    token = console_auth.issue(name)
+    # Attributed to the operator, not to the anonymous actor the request arrived
+    # as. They were anonymous a moment ago; the event being recorded is that they
+    # stopped being.
+    ledger.append("console.login", detail=f"operator {name}", outcome="ok",
+                  actor=ledger.Actor(kind="user", id=name,
+                                     label=f"{name} (console login)"))
+    resp = JSONResponse({"operator": name, "token": token,
+                         "expires_in": console_auth.SESSION_TTL})
+    resp.set_cookie(console_auth.SESSION_COOKIE, token, httponly=True, samesite="lax",
+                    max_age=console_auth.SESSION_TTL)
+    return resp
+
+
+@app.post("/api/logout")
+def logout():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(console_auth.SESSION_COOKIE)
+    return resp
+
+
+@app.get("/api/whoami")
+def whoami(request: Request):
+    """Who the console thinks you are, and whether that is enough to act."""
+    operator = console_auth.operator_for(request)
+    return {"operator": operator, "authenticated": bool(operator),
+            "auth_enabled": console_auth.ENABLED,
+            "operators_configured": len(console_auth.OPERATORS),
+            "can_mutate": bool(operator) or not console_auth.ENABLED}
 
 
 @app.get("/health")
@@ -293,7 +397,7 @@ def connect_claude_reset():
     """
     n = db.q("SELECT count(*) AS n FROM oauth_tokens WHERE NOT revoked")[0]["n"]
     db.execute("UPDATE oauth_tokens SET revoked = TRUE")
-    db.audit("oauth.revoke_all", "admin", None, {"tokens_revoked": n},
+    db.audit("oauth.revoke_all", ledger.CURRENT_ACTOR.get().id, None, {"tokens_revoked": n},
              outcome="revoked")
     return {"revoked": n}
 
@@ -536,7 +640,10 @@ def semantic_generate(derived_only: bool = Form(True)):
         state["status"] = "derived_only"
     else:
         state = semantic_graph.GRAPH.invoke(state)
-    db.audit("semantic.generate", "admin", None,
+    # The actor came from the request context, not the string "admin". A hardcoded
+    # actor is the invented identity REQ-05 exists to prevent, and it was sitting
+    # in an audit row claiming a person had done this.
+    db.audit("semantic.generate", ledger.CURRENT_ACTOR.get().id, None,
              {"status": state.get("status"), "views": len(state.get("views", [])),
               "relationships": len(state.get("relationships", [])),
               "derived_only": derived_only},
@@ -637,6 +744,68 @@ def lineage():
         "edges": [{"from": a, "to": b, "label": lb, "kind": k} for a, b, lb, k in edges],
         "totals": {"documents": total, "mcp_calls": mcp_calls, "refusals": refusals},
     }
+
+
+@app.get("/api/corpus/vocabulary")
+def corpus_vocabulary():
+    """Whether the controlled vocabularies are actually holding, on live data.
+
+    REQ-12 had no verification surface, which is why it took a re-derivation and
+    a hand written SQL session to notice that `information_technology` and `IT`
+    were both present. A requirement whose only check is someone remembering to
+    look is a requirement that regresses quietly.
+
+    This also removes the reason to read /data/duckdb from outside the service.
+    Doing that correlates with the SIGBUS crashes in docs/known-issues.md, and my
+    own analysis tooling was the thing doing it.
+    """
+    cats = db.q("""SELECT business_category AS value, count(*) AS n
+                   FROM doc_classification GROUP BY 1 ORDER BY n DESC""")
+    ents = db.q("""SELECT entity_type AS value, count(*) AS n,
+                          count(DISTINCT entity_value) AS distinct_values
+                   FROM doc_entities GROUP BY 1 ORDER BY n DESC""")
+    conflict = db.q("""SELECT count(*) AS n FROM (
+                         SELECT entity_value FROM doc_entities
+                         GROUP BY 1 HAVING count(DISTINCT entity_type) > 1)""")[0]["n"]
+    distinct = db.q("SELECT count(DISTINCT entity_value) AS n FROM doc_entities")[0]["n"]
+
+    off_cat = [r["value"] for r in cats if r["value"] not in vocabulary.CATEGORIES]
+    off_ent = [r["value"] for r in ents if r["value"] not in vocabulary.ENTITY_TYPES]
+    other = next((r["n"] for r in ents if r["value"] == "other"), 0)
+    total = sum(r["n"] for r in ents) or 1
+
+    return {
+        "categories": {
+            "declared": list(vocabulary.CATEGORIES),
+            "in_use": cats,
+            "outside_vocabulary": off_cat,
+            "compliant": not off_cat,
+        },
+        "entity_types": {
+            "declared": list(vocabulary.ENTITY_TYPES),
+            "in_use": ents,
+            "outside_vocabulary": off_ent,
+            "compliant": not off_ent,
+            # `other` is the escape hatch. A high share means the vocabulary is
+            # missing a type people actually need, not that the corpus is odd.
+            "other_share": round(100.0 * other / total, 1),
+            "unused": [k for k in vocabulary.ENTITY_TYPES
+                       if k not in {r["value"] for r in ents}],
+        },
+        "consistency": {
+            "distinct_values": distinct,
+            "values_with_conflicting_types": conflict,
+            "conflict_rate_pct": round(100.0 * conflict / (distinct or 1), 1),
+        },
+    }
+
+
+@app.get("/api/corpus/other-sample")
+def corpus_other_sample(limit: int = 60):
+    """What is actually landing in `other`. The input to fixing the vocabulary."""
+    return {"sample": db.q("""SELECT entity_value AS value, sum(mentions) AS mentions
+                              FROM doc_entities WHERE entity_type = 'other'
+                              GROUP BY 1 ORDER BY mentions DESC, 1 LIMIT ?""", [limit])}
 
 
 @app.get("/api/semantic/ner")
@@ -786,7 +955,8 @@ async def policy_upload(file: UploadFile, name: str = Form("")):
 @app.post("/api/policy/{policy_id}/deactivate")
 def policy_deactivate(policy_id: str):
     db.execute("UPDATE policies SET status='inactive' WHERE policy_id=?", [policy_id])
-    db.audit("policy.deactivate", "admin", None, {"policy_id": policy_id})
+    db.audit("policy.deactivate", ledger.CURRENT_ACTOR.get().id, None,
+             {"policy_id": policy_id})
     return {"ok": True}
 
 

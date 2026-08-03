@@ -19,6 +19,14 @@ services:
       RAW_TEXT_GATE: personal
       OAUTH_REQUIRED: "1"
       OAUTH_PASSPHRASE: "${OAUTH_PASSPHRASE:-planet-fitness-2026}"
+      # Console operators. Without these a first operator is generated and printed
+      # at startup, so the console is never locked out, but the credential then
+      # changes on every restart. Pin real people here:
+      #   CONSOLE_OPERATORS: "vanessa:<sha256 of password>,elric:<sha256>"
+      CONSOLE_OPERATORS: "${CONSOLE_OPERATORS:-}"
+      # Signs session cookies. Generated per boot when unset, which logs everyone
+      # out on restart. Pin it in any deployment people actually use.
+      CONSOLE_SECRET: "${CONSOLE_SECRET:-}"
     restart: unless-stopped
 volumes:
   pfg-data:
