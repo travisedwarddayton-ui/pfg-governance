@@ -57,7 +57,7 @@ the database.
 | [REQ-02](requirements/REQ-02.md) | Decide access with a policy engine, never with the assistant | [PAIN-05](pains/PAIN-05.md) | In scope, built. |
 | [REQ-03](requirements/REQ-03.md) | Let an administrator withhold any single document | [PAIN-05](pains/PAIN-05.md), [PAIN-11](pains/PAIN-11.md) | In scope, built. |
 | [REQ-04](requirements/REQ-04.md) | Log every read to a tamper evident journal | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, built. |
-| [REQ-05](requirements/REQ-05.md) | Record who, not only what | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, partly built. |
+| [REQ-05](requirements/REQ-05.md) | Record who, not only what | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, BUILT. |
 | [REQ-06](requirements/REQ-06.md) | Partition by entity and brand | [PAIN-05](pains/PAIN-05.md) | In scope, BUILT. |
 | [REQ-07](requirements/REQ-07.md) | Erase on request, and prove it | [PAIN-05](pains/PAIN-05.md), [PAIN-10](pains/PAIN-10.md) | In scope, built. |
 | [REQ-08](requirements/REQ-08.md) | Answer the breach question in minutes | [PAIN-05](pains/PAIN-05.md) | In scope, built. |
@@ -72,7 +72,7 @@ the database.
 | [REQ-17](requirements/REQ-17.md) | Derive lineage from the data | [PAIN-10](pains/PAIN-10.md), [PAIN-11](pains/PAIN-11.md) | In scope, built. |
 | [REQ-18](requirements/REQ-18.md) | Run within the capacity of the team that will own it | [PAIN-18](pains/PAIN-18.md), [PAIN-19](pains/PAIN-19.md) | In scope, built. |
 | [REQ-19](requirements/REQ-19.md) | Deliver something running, and measure it against a baseline | [PAIN-19](pains/PAIN-19.md) | In scope, not built. |
-| [REQ-20](requirements/REQ-20.md) | Authenticate the console | [PAIN-05](pains/PAIN-05.md) | In scope, not built. |
+| [REQ-20](requirements/REQ-20.md) | Authenticate the console | [PAIN-05](pains/PAIN-05.md) | In scope, BUILT. |
 | [REQ-21](requirements/REQ-21.md) | Work in French first | [PAIN-04](pains/PAIN-04.md), [PAIN-13](pains/PAIN-13.md) | In scope, partly built. |
 
 ## What this analysis does not claim

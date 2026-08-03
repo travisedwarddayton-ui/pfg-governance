@@ -30,7 +30,12 @@ Assert an unauthenticated request cannot change a policy or an exclusion.
 
 ## Status
 
-In scope, not built. The console is open.
+In scope, BUILT. Every route that changes governance state requires a named operator;
+reads stay open, because the requirement is about who may ACT, and a console nobody can
+read is a console nobody checks. Fails closed: an empty operator list means nobody is
+authorised yet, not that the door is off its hinges. Operators are a name and a password
+hash rather than an identity provider, because REQ-18 constrains this and the rest of
+the app only ever sees a ledger.Actor, so swapping the module changes nothing else.
 
 ## Pains this answers
 

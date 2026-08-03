@@ -517,8 +517,12 @@ req("REQ-05", "Record who, not only what",
       "A 72 hour notification obligation is unmeetable if you cannot say whose access was involved.")],
     "Assert every journal row carries an actor kind and identifier, and that the "
     "console path is honestly labelled rather than attributed to a person.",
-    "In scope, partly built. The console is unauthenticated, so console entries "
-    "record the origin honestly and cannot name a person.")
+    "In scope, BUILT. Console entries now name the operator. Closing this also "
+    "removed three audit calls that hardcoded the actor as the string \"admin\", "
+    "claiming a person had acted when the system did not know who: the invented "
+    "identity this requirement exists to prevent, sitting inside the audit trail. "
+    "A refused mutation is journalled too, attributed to the anonymous caller and "
+    "naming the path attempted.")
 
 req("REQ-06", "Partition by entity and brand",
     "A rule can restrict a document to a named brand or legal entity, and a reader "
@@ -766,7 +770,13 @@ req("REQ-20", "Authenticate the console",
       "gestion des identifiants",
       "Credential management is named in the same list of required measures.")],
     "Assert an unauthenticated request cannot change a policy or an exclusion.",
-    "In scope, not built. The console is open.")
+    "In scope, BUILT. Every route that changes governance state requires a named "
+    "operator; reads stay open, because the requirement is about who may ACT, and "
+    "a console nobody can read is a console nobody checks. Fails closed: an empty "
+    "operator list means nobody is authorised yet, not that the door is off its "
+    "hinges. Operators are a name and a password hash rather than an identity "
+    "provider, because REQ-18 constrains this and the rest of the app only ever "
+    "sees a ledger.Actor, so swapping the module changes nothing else.")
 
 req("REQ-21", "Work in French first",
     "Classification, extraction, search and answers work in French to the standard "

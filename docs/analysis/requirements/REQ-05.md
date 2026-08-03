@@ -31,8 +31,11 @@ is honestly labelled rather than attributed to a person.
 
 ## Status
 
-In scope, partly built. The console is unauthenticated, so console entries record the
-origin honestly and cannot name a person.
+In scope, BUILT. Console entries now name the operator. Closing this also removed three
+audit calls that hardcoded the actor as the string "admin", claiming a person had acted
+when the system did not know who: the invented identity this requirement exists to
+prevent, sitting inside the audit trail. A refused mutation is journalled too,
+attributed to the anonymous caller and naming the path attempted.
 
 ## Pains this answers
 
