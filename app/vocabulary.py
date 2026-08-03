@@ -268,7 +268,8 @@ def entity_prompt() -> str:
     return "\n".join(f"  {k:<14}{v}" for k, v in ENTITY_TYPES.items())
 
 
-def extract_windowed(chunks, filename, extractor, window, max_windows):
+def extract_windowed(chunks, filename, extractor, window, max_windows,
+                     on_progress=None):
     """Run `extractor` over the whole document in windows, halving on failure.
 
     Shared by the ingest graph and the re-derivation so the two cannot drift; a
@@ -280,6 +281,11 @@ def extract_windowed(chunks, filename, extractor, window, max_windows):
     list yields hundreds of product names and truncates the JSON whatever the
     token budget is, while a 24k character narrative parses fine. Halving attacks
     the density; raising max_tokens only moves the cliff.
+
+    `on_progress` is called after every window with (done, total). A caller that
+    only learns of progress when the whole document finishes cannot tell a slow
+    document from a wedged one, which is exactly the position this left an
+    operator in: the only way to distinguish them was to go and look at the GPU.
 
     Returns (counts, stats).
     """
@@ -306,6 +312,11 @@ def extract_windowed(chunks, filename, extractor, window, max_windows):
                 retried += 1
             else:
                 failed += 1
+        if on_progress:
+            # Emitted whether the window succeeded, split or failed. A heartbeat
+            # that only ticks on success goes quiet exactly when something is
+            # going wrong, which is when it is most needed.
+            on_progress(ok + failed, len(windows) + retried)
     counts, conflicts = reconcile_types(counts)
     return counts, {"windows": len(windows), "ok": ok, "failed": failed,
                     "retried": retried, "conflicts": conflicts}

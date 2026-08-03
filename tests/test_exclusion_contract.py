@@ -9,10 +9,43 @@ import urllib.request as U
 BASE = "http://localhost:8123"
 
 
+def _operator_token():
+    """Log in the way an operator would, reading the generated credential out of
+    the service log on first boot.
+
+    Added when REQ-20 landed: this suite drives exclude and erase, which are
+    exactly the actions that now require a named operator. A governance test that
+    could still mutate anonymously would mean the control was not real.
+    """
+    import subprocess
+    out = subprocess.run(["sudo", "docker", "logs", "pfg-governance"],
+                         capture_output=True, text=True)
+    pw = ""
+    for line in reversed((out.stdout + out.stderr).splitlines()):
+        if "CONSOLE OPERATOR" in line and "admin /" in line:
+            pw = line.split("admin /")[-1].strip()
+            break
+    if not pw:
+        return ""
+    req = U.Request(BASE + "/api/login", method="POST",
+                    data=json.dumps({"name": "admin", "password": pw}).encode(),
+                    headers={"Content-Type": "application/json"})
+    try:
+        with U.urlopen(req, timeout=20) as r:
+            return json.loads(r.read()).get("token", "")
+    except Exception:                                    # noqa: BLE001
+        return ""
+
+
+TOKEN = _operator_token()
+
+
 def http(method, path, data=None, headers=None, form=None, allow_redirect=True):
     url = path if path.startswith("http") else BASE + path
     body = None
     h = dict(headers or {})
+    if TOKEN and "Authorization" not in h:
+        h["Authorization"] = f"Bearer {TOKEN}"
     if form is not None:
         body = urllib.parse.urlencode(form).encode()
         h["Content-Type"] = "application/x-www-form-urlencoded"

@@ -46,7 +46,7 @@ def chunks_for(doc_id: str) -> list[str]:
         "SELECT text FROM doc_chunks WHERE doc_id = ? ORDER BY seq", [doc_id])]
 
 
-def rederive_one(doc: dict, dry_run: bool) -> dict:
+def rederive_one(doc: dict, dry_run: bool, on_progress=None) -> dict:
     chunks = chunks_for(doc["doc_id"])
     if not chunks:
         return {"skipped": "no chunks"}
@@ -62,7 +62,8 @@ def rederive_one(doc: dict, dry_run: bool) -> dict:
         counts, st = vocabulary.extract_windowed(
             chunks, doc["filename"], llm.entities,
             window=max(1, config.MAX_CHUNKS_TO_CLASSIFY),
-            max_windows=config.MAX_ENTITY_WINDOWS)
+            max_windows=config.MAX_ENTITY_WINDOWS,
+            on_progress=on_progress)
     result.update(chunks=len(chunks), entities=len(counts), **st)
 
     # NEVER leave stale rows behind a silent failure.

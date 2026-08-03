@@ -270,7 +270,7 @@ async def upload(file: UploadFile, brand: str = Form("Group")):
 
 
 @app.post("/api/corpus/rederive")
-def corpus_rederive(dry_run: bool = False,
+def corpus_rederive(dry_run: bool = False, resume: bool = False,
                     reason: str = "controlled vocabulary applied to existing corpus"):
     """Re-run classification tagging and entity extraction over the stored chunks.
 
@@ -286,43 +286,88 @@ def corpus_rederive(dry_run: bool = False,
     def run():
         try:
             docs = rederive.documents()
+            # RESUME. Six SIGBUS crashes so far, every one during a run like this,
+            # and each restart used to mean redoing an hour of model calls that
+            # had already succeeded. The per document audit row written below is
+            # the record of what completed, so resuming reads the evidence rather
+            # than keeping a second bookkeeping file that could disagree with it.
+            skipped = 0
+            if resume:
+                already = {e["doc_id"] for e in
+                           ledger.entries(limit=5000, action_prefix="corpus.rederive")
+                           if e.get("doc_id") and reason in (e.get("detail") or "")}
+                before = len(docs)
+                docs = [d for d in docs if d["doc_id"] not in already]
+                skipped = before - len(docs)
             done, changed, ents = 0, 0, 0
             stale: list[str] = []
+            started = time.monotonic()
+
+            def beat(**extra):
+                """Write a liveness stamp, not only a completion count.
+
+                `done` moves once per document, and a document can take minutes.
+                While it sits still, "slow" and "wedged" look identical, and the
+                only way to tell them apart was to go and read nvidia-smi. This
+                ticks on every window, so /api/job can report how long it has
+                actually been quiet.
+                """
+                with _JOBS_LOCK:
+                    prev = _JOBS.get(job_id, {})
+                    _JOBS[job_id] = {**prev, "state": "running", "kind": "rederive",
+                                     "done": done, "total": len(docs),
+                                     "categories_changed": changed, "entities": ents,
+                                     "elapsed_s": round(time.monotonic() - started, 1),
+                                     "beat_at": time.monotonic(), **extra}
             for d in docs:
-                r = rederive.rederive_one(d, dry_run)
+                beat(current=d["filename"], window="starting")
+                r = rederive.rederive_one(
+                    d, dry_run,
+                    on_progress=lambda n, tot: beat(current=d["filename"],
+                                                    window=f"{n}/{tot}"))
                 done += 1
                 changed += 1 if r.get("category_changed") else 0
                 ents += r.get("entities", 0)
                 if r.get("stale"):
                     stale.append(f"{d['filename']}: {r.get('error')}")
                 if not dry_run and not r.get("skipped"):
-                    db.audit("corpus.rederive", "maintenance", d["doc_id"],
+                    # `reason` is what resume matches on, so it has to be in
+                    # the detail. A run with a different reason is a different
+                    # pass and correctly redoes everything.
+                    db.audit("corpus.rederive", ledger.CURRENT_ACTOR.get().id,
+                             d["doc_id"],
                              {"reason": reason, "entities": r.get("entities"),
                               "windows": r.get("windows"),
                               "category": r.get("new_category")})
-                with _JOBS_LOCK:
-                    _JOBS[job_id] = {"state": "running", "kind": "rederive",
-                                     "done": done, "total": len(docs),
-                                     "categories_changed": changed, "entities": ents}
+                beat(current=d["filename"], window="done")
             with _JOBS_LOCK:
                 # A run that left any document stale is not "done".
                 _JOBS[job_id] = {"state": "partial" if stale else "done",
                                  "kind": "rederive",
                                  "documents": done, "categories_changed": changed,
                                  "entities": ents, "dry_run": dry_run,
+                                 "skipped_already_done": skipped,
                                  "stale": stale}
         except Exception as exc:                          # noqa: BLE001
             with _JOBS_LOCK:
                 _JOBS[job_id] = {"state": "error", "error": str(exc)[:500]}
 
     POOL.submit(run)
-    return {"job_id": job_id, "state": "queued", "dry_run": dry_run}
+    return {"job_id": job_id, "state": "queued", "dry_run": dry_run,
+            "resume": resume}
 
 
 @app.get("/api/job/{job_id}")
 def job(job_id: str):
     with _JOBS_LOCK:
-        return _JOBS.get(job_id, {"state": "unknown"})
+        state = dict(_JOBS.get(job_id, {"state": "unknown"}))
+    # How long since the job last showed a sign of life. A caller asking "is this
+    # stuck?" should get an answer, not a counter it has to sample twice and
+    # compare by hand, which is what I ended up doing.
+    beat = state.pop("beat_at", None)
+    if beat is not None:
+        state["idle_s"] = round(time.monotonic() - beat, 1)
+    return state
 
 
 # --------------------------------------------------------------------- documents
